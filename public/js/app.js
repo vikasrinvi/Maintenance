@@ -217,6 +217,7 @@ document.addEventListener('DOMContentLoaded', function () {
             var m = machines[id]; if (!m) return;
             startBox.querySelector('[data-id]').value = id;
             startBox.querySelector('[data-name]').textContent = m.name;
+            startBox.querySelector('[data-department]').textContent = m.department || '';
             startBox.querySelector('[data-capacity]').textContent = m.code + ' · ' + m.capacity;
             var list = startBox.querySelector('[data-process-list]'), find = startBox.querySelector('[data-process-search]');
             list.replaceChildren.apply(list, m.processes.map(function (p) {
@@ -241,7 +242,25 @@ document.addEventListener('DOMContentLoaded', function () {
         b.addEventListener('click', function () {
             var box = document.querySelector(b.dataset.fill); box.value = b.dataset.value;
             var unit = box.parentNode.querySelector('select'); if (unit) unit.selectedIndex = 0;
+            box.dispatchEvent(new Event('input', { bubbles: true }));
         });
+    });
+    // Stop form: shows the efficiency while the amount and the hours are typed
+    document.querySelectorAll('form[data-rate]').forEach(function (form) {
+        var rate = parseFloat(form.dataset.rate), out = form.querySelector('[data-calc]'), opened = Date.now();
+        var num = function (n) { return (n >= 100 ? Math.round(n) : Math.round(n * 100) / 100).toLocaleString('en-IN'); };
+        if (!rate || !out) return;
+        var show = function () {
+            var box = form.querySelector('[name=output_quantity]'), unit = form.querySelector('[name=output_unit]'), typed = parseFloat(form.querySelector('[name=hours_run]').value), at = form.querySelector('[name=stopped_at]').value;
+            var minutes = parseFloat(form.dataset.minutes) + (form.dataset.paused ? 0 : at ? (new Date(at) - opened) / 60000 : (Date.now() - opened) / 60000);
+            var hours = typed || minutes / 60, made = parseFloat(box.value) * parseFloat(unit.selectedOptions[0].dataset.factor || 1), should = rate * hours;
+            out.hidden = !(made >= 0 && hours > 0);
+            if (out.hidden) return;
+            out.querySelector('[data-hours]').textContent = num(hours) + ' h'; out.querySelector('[data-should]').textContent = num(should) + ' ' + form.dataset.unit;
+            out.querySelector('[data-made]').textContent = num(made) + ' ' + form.dataset.unit; out.querySelector('[data-eff]').textContent = Math.round(made / should * 1000) / 10 + '%';
+            out.querySelector('[data-check-it]').hidden = made / should <= 1.5;
+        };
+        form.addEventListener('input', show); form.addEventListener('change', show);
     });
     // Links to a tab of a page, e.g. a machine's processes
     if (location.hash.indexOf('#tab-') === 0) {

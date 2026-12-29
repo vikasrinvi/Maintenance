@@ -38,6 +38,7 @@ use App\Http\Controllers\RegisterController;
 use App\Http\Controllers\ToolController;
 use App\Http\Controllers\MeetingController;
 use App\Http\Controllers\MachineNeedsController;
+use App\Http\Controllers\MachineSheetController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LanguageController;
 use App\Http\Controllers\ReportController;
@@ -174,10 +175,15 @@ Route::middleware('auth')->group(function () {
     // ------------------------------------------------------------------ Machine running log
     Route::get('production', [ProductionLogController::class, 'index'])->name('production.index')->middleware('permission:pm.production.view');
     Route::get('production/runs', [ProductionLogController::class, 'runs'])->name('production.runs')->middleware('permission:pm.production.view');
+    Route::get('production/sheet', [MachineSheetController::class, 'index'])->name('production.sheet')->middleware('permission:pm.production.view');
     Route::middleware('permission:pm.production.manage')->group(function () {
         Route::post('production', [ProductionLogController::class, 'store'])->name('production.store');
         Route::post('production/start', [ProductionLogController::class, 'start'])->name('production.start');
         Route::post('production/{run}/stop', [ProductionLogController::class, 'stop'])->name('production.stop');
+        Route::post('production/stops', [MachineSheetController::class, 'store'])->name('production.stops.store');
+        Route::put('production/stops/{stop}', [MachineSheetController::class, 'update'])->name('production.stops.update');
+        Route::delete('production/stops/{stop}', [MachineSheetController::class, 'destroy'])->name('production.stops.destroy');
+        Route::post('production/stops/{stop}/again', [MachineSheetController::class, 'again'])->name('production.stops.again');
         Route::post('production/{run}/pause', [ProductionLogController::class, 'pause'])->name('production.pause');
         Route::post('production/{run}/resume', [ProductionLogController::class, 'resume'])->name('production.resume');
         Route::get('production/{run}/edit', [ProductionLogController::class, 'edit'])->name('production.edit');

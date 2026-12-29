@@ -7,6 +7,7 @@ use App\Models\CapacityLog;
 use App\Models\CustomReport;
 use App\Models\Department;
 use App\Models\Entity;
+use App\Models\MachineStop;
 use App\Models\MaintenanceRequest;
 use App\Models\Notification;
 use App\Models\Process;
@@ -14,6 +15,7 @@ use App\Models\User;
 use App\Models\WorkOrder;
 use App\Services\EfficiencyService;
 use App\Services\Erp\ErpSyncService;
+use App\Services\MachineSheetService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -318,6 +320,74 @@ class CompanyAndProcessTest extends TestCase
         $stop(['output_quantity' => 0.05, 'output_unit' => 'tonne'])->assertSessionHasNoErrors();
         $run->refresh();
         $this->assertEquals([2, 50, 100], [$run->hours_run, $run->output_quantity, $run->efficiency()]);
+        Carbon::setTestNow();
+    }
+
+    public function test_periods_of_a_day_with_reasons_and_own_hours(): void
+    {
+        // Can grind 500 kg in 8 hours
+        $asset = Asset::where('asset_code', 'GRD-01')->first();
+        $asset->update(['rated_capacity' => 500, 'capacity_unit' => 'kg', 'capacity_hours' => 8]);
+        CapacityLog::where('asset_id', $asset->id)->delete();
+        $process = Process::create(['department_id' => $asset->department_id, 'name' => 'Test grinding', 'is_active' => true]);
+        $at = fn (string $time) => Carbon::setTestNow(today()->toDateString() . ' ' . $time);
+        $run = fn () => CapacityLog::where('is_running', true)->sole();
+        $post = fn (string $url, array $d = []) => $this->as('manager')->post($url, $d);
+        Carbon::setTestNow(today()->startOfMonth()->addDays(9)->setTime(9, 0));
+
+        // 9 to 11: 50 kg, then a power cut
+        $post('/production/start', ['asset_id' => $asset->id, 'process_id' => $process->id, 'batch_no' => 'G1'])->assertSessionHasNoErrors();
+        $at('11:00');
+        $post("/production/{$run()->id}/pause", ['reason' => 'power_cut', 'output_quantity' => 50])->assertSessionHasNoErrors();
+        $stop = MachineStop::whereNull('ended_at')->sole();
+        $this->as('manager')->get('/production')->assertOk()->assertSee('Start again');
+
+        // 11:30 to 3: 100 kg of the same batch
+        $at('11:30');
+        $post("/production/stops/{$stop->id}/again")->assertSessionHasNoErrors();
+        $post("/production/stops/{$stop->id}/again")->assertSessionHasErrors('run');
+        $this->assertSame(['G1', $process->id], [$run()->batch_no, $run()->process_id]);
+        $at('15:00');
+        $post("/production/{$run()->id}/stop", ['output_quantity' => 100, 'stop_reason' => 'completed'])->assertSessionHasNoErrors();
+
+        $day = app(MachineSheetService::class)->days($asset, now())->first();
+        $this->assertSame([['run', '09:00', '11:00'], ['stop', '11:00', '11:30'], ['run', '11:30', '15:00']], $day['lines']->map(fn ($l) => [$l['type'], $l['from']->format('H:i'), $l['to']->format('H:i')])->all());
+        $this->assertEquals([5.5, 0.5, 150, 343.75, 43.6], [$day['hours'], $day['stopped'], $day['output'], $day['expected'], $day['efficiency']]);
+
+        // The clock says 2 hours, somebody writes 4: 200 of 250 kg = 80 %. Also fewer hours, but never more than a day has
+        $post('/production/start', ['asset_id' => $asset->id, 'process_id' => $process->id]);
+        $at('17:00');
+        $id = $run()->id;
+        $post("/production/{$id}/stop", ['output_quantity' => 200, 'hours_run' => 20, 'stop_reason' => 'completed'])->assertSessionHasErrors('hours_run');
+        $post("/production/{$id}/stop", ['output_quantity' => 200, 'hours_run' => 4, 'stop_reason' => 'completed'])->assertSessionHasNoErrors();
+        $log = CapacityLog::find($id);
+        $this->assertEquals([4, 2, 80], [$log->hours_run, $log->clock_hours, $log->efficiency()]);
+        $this->as('manager')->put("/production/{$id}", ['asset_id' => $asset->id, 'process_id' => $process->id, 'log_date' => today()->toDateString(), 'start_time' => '15:00', 'stop_time' => '17:00', 'hours_run' => 1, 'output_quantity' => 50])->assertSessionHasNoErrors();
+        $this->assertEquals([1, 2, 80], [$log->fresh()->hours_run, $log->fresh()->clock_hours, $log->fresh()->efficiency()]);
+
+        // A stop written afterwards, with its own hours, then corrected
+        $at('20:00');
+        $post('/production/stops', ['asset_id' => $asset->id, 'started_at' => today()->toDateString() . ' 18:00', 'ended_at' => today()->toDateString() . ' 17:30', 'reason' => 'breakdown'])->assertSessionHasErrors('ended_at');
+        $post('/production/stops', ['asset_id' => $asset->id, 'started_at' => today()->toDateString() . ' 17:00', 'ended_at' => today()->toDateString() . ' 19:00', 'hours' => 5, 'reason' => 'breakdown', 'remarks' => 'Belt broke'])->assertSessionHasNoErrors();
+        $this->assertEquals(5.5, app(MachineSheetService::class)->days($asset, now())->first()['stopped']);
+        $this->as('manager')->get("/production/sheet?asset_id={$asset->id}")->assertOk()->assertSee('Belt broke')->assertSee('Test grinding');
+        $this->as('manager')->get("/production/sheet?process_id={$process->id}")->assertOk()->assertSee('GRD-01');
+        $csv = $this->as('manager')->get("/production/sheet?asset_id={$asset->id}&export=csv")->streamedContent();
+        $this->assertStringContainsString('Power cut', $csv);
+        $this->assertStringContainsString('DAY TOTAL', $csv);
+        $this->as('manager')->get('/reports/machine-stops')->assertOk()->assertSee('Belt broke');
+        $this->as('employee')->get('/production/sheet')->assertStatus($this->as('employee')->get('/production')->getStatusCode());
+
+        // Stopped without an amount: the batch waits, the time in between does not count
+        $post('/production/start', ['asset_id' => $asset->id]);
+        $at('21:00');
+        $post("/production/{$run()->id}/pause", ['reason' => 'lunch'])->assertSessionHasNoErrors();
+        $at('21:30');
+        $post("/production/{$run()->id}/resume")->assertSessionHasNoErrors();
+        $this->assertSame(0, MachineStop::whereNull('ended_at')->count());
+        $at('22:30');
+        $post("/production/{$run()->id}/stop", ['output_quantity' => 125, 'stop_reason' => 'completed'])->assertSessionHasNoErrors();
+        $this->assertEquals([2, 100], [CapacityLog::latest('id')->first()->hours_run, CapacityLog::latest('id')->first()->efficiency()]);
         Carbon::setTestNow();
     }
 }

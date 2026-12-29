@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Asset;
 use App\Models\CapacityLog;
+use App\Models\MachineStop;
 use App\Models\Process;
 use App\Support\Units;
 use Carbon\Carbon;
@@ -36,7 +37,7 @@ class ProductionLogService
             'start_time'      => 'nullable|date_format:H:i|required_with:stop_time',
             'stop_time'       => 'nullable|date_format:H:i|required_with:start_time',
             'stop_date'       => 'nullable|date|after_or_equal:log_date|before_or_equal:today',
-            'hours_run'       => 'nullable|numeric|min:0.1|max:24|required_without:start_time',
+            'hours_run'       => ['nullable', 'numeric', 'min:0.01', 'required_without:start_time', request()->filled('start_time') ? 'max:9999' : 'max:24'],
             'output_quantity' => 'required|numeric|min:0',
             'output_unit'     => 'nullable|string|max:20',
         ];
@@ -51,6 +52,7 @@ class ProductionLogService
         return DB::transaction(function () use ($asset, $data, $start) {
             Asset::whereKey($asset->id)->lockForUpdate()->first(); // two people pressing Start together
             $this->refuseClash($asset, $start, null, null);
+            $this->standsNoMore($asset, $start);
 
             return CapacityLog::create($this->job($data) + $this->rating($asset, $data['process_id'] ?? null) + [
                 'asset_id'   => $asset->id,
@@ -77,16 +79,25 @@ class ProductionLogService
                 if ($stop->gt($log->paused_at)) {
                     $log->paused_minutes += (int) $log->paused_at->diffInMinutes($stop);
                 }
+                $this->standsNoMore($log->asset, $stop);
                 $log->paused_at = null;
             }
             $minutes = $log->workedMinutes($stop);
             if ($log->paused_minutes && $minutes < 1) {
                 throw ValidationException::withMessages(['stopped_at' => 'The pauses are longer than this run. Please check the stop time.']);
             }
+            $clock = max(0.01, round($minutes / 60, 2));
+            $typed = $this->typedHours($log->asset, $data['hours_run'] ?? null, $clock, $log->log_date, $log);
+            $reason = $data['stop_reason'] ?? 'completed';
+            // Stopped for some time (goes on later), or for a reason that has to be followed up
+            if (!empty($data['goes_on']) || !in_array($reason, ['completed', 'day_end'])) {
+                $this->stands($log, $stop, $reason, $data['remarks'] ?? null);
+            }
             $log->update($this->output($data, $log->unit) + [
                 'stopped_at'      => $stop,
-                'hours_run'       => max(0.01, round($minutes / 60, 2)),
-                'stop_reason'     => $data['stop_reason'] ?? 'completed',
+                'hours_run'       => $typed ?? $clock,
+                'clock_hours'     => $typed !== null ? $clock : null,
+                'stop_reason'     => $reason,
                 'remarks'         => $data['remarks'] ?? $log->remarks,
                 'is_running'      => false,
             ]);
@@ -95,14 +106,20 @@ class ProductionLogService
     }
 
     /** Lunch, power cut ...: the time does not count as running time. */
-    public function pause(CapacityLog $log, string $reason): void
+    public function pause(CapacityLog $log, string $reason, ?string $at = null, ?string $remarks = null): void
     {
-        DB::transaction(function () use ($log, $reason) {
+        DB::transaction(function () use ($log, $reason, $at, $remarks) {
             $log = CapacityLog::whereKey($log->id)->lockForUpdate()->firstOrFail();
             if (!$log->is_running || $log->paused_at) {
                 throw ValidationException::withMessages(['run' => 'This machine is not running.']);
             }
-            $log->update(['paused_at' => now(), 'pause_reason' => $reason]);
+            $at = $at ? Carbon::parse($at) : now();
+            $last = MachineStop::where('asset_id', $log->asset_id)->max('ended_at');
+            if ($at->lt($log->started_at) || ($last && $at->lt($last))) {
+                throw ValidationException::withMessages(['stopped_at' => 'Stop time must be after the start time (' . show_datetime($last ? Carbon::parse($last)->max($log->started_at) : $log->started_at) . ').']);
+            }
+            $log->update(['paused_at' => $at, 'pause_reason' => $reason]);
+            $this->stands($log, $at, $reason, $remarks);
         });
     }
 
@@ -114,14 +131,67 @@ class ProductionLogService
                 throw ValidationException::withMessages(['run' => 'This machine is not paused.']);
             }
             $log->update(['paused_minutes' => $log->paused_minutes + (int) $log->paused_at->diffInMinutes(now()), 'paused_at' => null]);
+            $this->standsNoMore($log->asset, now());
         });
+    }
+
+    /** After a stop with a reason: go on with the same job, as a new period with its own output. */
+    public function again(MachineStop $stop, ?string $at = null): CapacityLog
+    {
+        if ($stop->ended_at) {
+            throw ValidationException::withMessages(['run' => 'This stop is already over.']);
+        }
+        $running = CapacityLog::where('asset_id', $stop->asset_id)->where('is_running', true)->first();
+        if ($running) {
+            $this->resume($running);
+            return $running->fresh();
+        }
+        $last = CapacityLog::where('asset_id', $stop->asset_id)->where('stopped_at', '<=', $stop->started_at)->latest('stopped_at')->first();
+        $job = $last ? $last->only(['process_id', 'job_no', 'batch_no', 'item_name', 'operator_id']) : ['process_id' => $stop->process_id];
+        return $this->start($stop->asset, $job + ['started_at' => $at]);
+    }
+
+    protected function stands(CapacityLog $log, Carbon $from, string $reason, ?string $remarks): void
+    {
+        MachineStop::create(['asset_id' => $log->asset_id, 'process_id' => $log->process_id, 'started_at' => $from, 'reason' => $reason, 'remarks' => $remarks, 'created_by' => auth()->id()]);
+    }
+
+    /** Ends an open stop. One that would end before it began was never a stop. */
+    protected function standsNoMore(Asset $asset, Carbon $at): void
+    {
+        foreach (MachineStop::where('asset_id', $asset->id)->whereNull('ended_at')->get() as $stop) {
+            $at->gt($stop->started_at) ? $stop->update(['ended_at' => $at]) : $stop->delete();
+        }
+    }
+
+    /**
+     * Hours somebody typed instead of the clock time, or null when the clock counts.
+     * The machine cannot run more than 24 hours a day, whatever is typed.
+     */
+    protected function typedHours(Asset $asset, $typed, float $clock, $day, ?CapacityLog $self): ?float
+    {
+        if ($typed === null || $typed === '' || abs((float) $typed - $clock) < 0.01) {
+            return null;
+        }
+        $typed = (float) $typed;
+        $days = $clock > 24 ? (int) ceil($clock / 24) + 1 : 1;
+        $same = $days > 1 ? 0 : $this->hoursOn($asset, $day, $self);
+        if ($typed + $same > $days * 24) {
+            throw ValidationException::withMessages(['hours_run' => $asset->name . ' would have more than 24 running hours on ' . show_date($day) . ($same ? ' (' . $same . ' already recorded)' : '') . '.']);
+        }
+        return $typed;
+    }
+
+    protected function hoursOn(Asset $asset, $day, ?CapacityLog $self): float
+    {
+        return (float) CapacityLog::where('asset_id', $asset->id)->whereDate('log_date', $day)->where('hours_run', '<=', 24)->when($self, fn ($q) => $q->where('id', '!=', $self->id))->sum('hours_run');
     }
 
     // ------------------------------------------------------------ Entered afterwards / corrected
 
     public function save(Asset $asset, array $data, ?CapacityLog $log = null): CapacityLog
     {
-        $start = $stop = null;
+        $start = $stop = $clock = $typed = null;
         if (!empty($data['start_time']) && !empty($data['stop_time'])) {
             $day   = Carbon::parse($data['log_date'])->toDateString();
             $start = Carbon::parse($day . ' ' . $data['start_time']);
@@ -137,13 +207,14 @@ class ProductionLogService
             if ($worked < 1) {
                 throw ValidationException::withMessages(['stop_time' => 'The pauses are longer than this run. Please check the times.']);
             }
-            $data['hours_run'] = round($worked / 60, 2);
+            $clock = round($worked / 60, 2);
+            $typed = $this->typedHours($asset, $data['hours_run'] ?? null, $clock, $data['log_date'], $log);
+            $data['hours_run'] = $typed ?? $clock;
             $this->refuseClash($asset, $start, $stop, $log);
         }
 
         if ($data['hours_run'] <= 24) {
-            $sameDay = (float) CapacityLog::where('asset_id', $asset->id)->whereDate('log_date', $data['log_date'])->where('hours_run', '<=', 24)
-                ->when($log, fn ($q) => $q->where('id', '!=', $log->id))->sum('hours_run');
+            $sameDay = $this->hoursOn($asset, $data['log_date'], $log);
             if ($sameDay + $data['hours_run'] > 24) {
                 throw ValidationException::withMessages(['hours_run' => $asset->name . ' would have more than 24 running hours on '
                     . show_date($data['log_date']) . ' (' . $sameDay . ' already recorded).']);
@@ -156,6 +227,7 @@ class ProductionLogService
             'started_at'      => $start,
             'stopped_at'      => $stop,
             'hours_run'       => $data['hours_run'],
+            'clock_hours'     => $typed !== null ? $clock : null,
         ];
         // Keep the rating of the day of the run; take a new one only when the machine or process changes
         if (!$log || $log->asset_id !== $asset->id || (int) $log->process_id !== (int) ($data['process_id'] ?? 0)) {

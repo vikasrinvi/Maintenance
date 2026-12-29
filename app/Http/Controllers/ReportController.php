@@ -18,6 +18,7 @@ use App\Models\RegisterEntry;
 use App\Models\Tool;
 use App\Models\ToolMove;
 use App\Services\ToolService;
+use App\Models\MachineStop;
 use App\Models\Spare;
 use App\Models\StockTransaction;
 use App\Models\Vendor;
@@ -44,6 +45,7 @@ class ReportController extends Controller
         'process-efficiency'        => ['Process-wise Running Time & Efficiency', 'Production', 'Running hours and efficiency per department process'],
         'company-efficiency'        => ['Company-wise Running Time & Efficiency', 'Production', 'The companies side by side'],
         'running-time'              => ['Machine Running Time Register', 'Production', 'Start and stop time of every machine run'],
+        'machine-stops'             => ['Machine Stops', 'Production', 'Every time a machine stood still: from, to, hours and reason'],
         'machine-capacity'          => ['Machine Capacity & Efficiency (each run)', 'Production', 'Rated vs actual output per machine run (e.g. 200 kg / 8 h rated, ran 5 h, made 100 kg = 80%)'],
         'request-register'          => ['Maintenance Request Register', 'Maintenance', 'All requests with status and cost'],
         'breakdown-register'        => ['Breakdown Register', 'Maintenance', 'Breakdown type requests only'],
@@ -247,6 +249,17 @@ class ReportController extends Controller
                 'result' => $r['change'] === null ? '-' : ($r['change'] > 0 ? 'Better' : ($r['change'] < 0 ? 'Lower' : 'Same')),
             ])->all(),
         ];
+    }
+
+    protected function buildMachineStops(array $f): array
+    {
+        $from = \Carbon\Carbon::parse($f['from'])->startOfDay();
+        $to   = \Carbon\Carbon::parse($f['to'])->endOfDay();
+        $stops = $this->applyAssetOwner(MachineStop::with(['asset.department', 'process', 'creator']), $f)->where('started_at', '<=', $to)->where(fn ($q) => $q->whereNull('ended_at')->orWhere('ended_at', '>=', $from))->orderBy('started_at')->get();
+        $rows = $stops->map(fn ($s) => ['date' => show_date($s->started_at), 'asset' => $s->asset->asset_code . ' ' . $s->asset->name, 'department' => $s->asset->department?->name, 'process' => $s->process?->name, 'from' => $s->started_at->format('d M h:i A'),
+            'to' => $s->ended_at?->format('d M h:i A') ?? 'Still stopped', 'hours' => $s->hoursBetween($from, $to), 'reason' => MachineStop::REASONS[$s->reason] ?? $s->reason, 'remarks' => $s->remarks, 'by' => $s->creator?->name])->all();
+        return ['columns' => ['date' => 'Date', 'asset' => 'Machine', 'department' => 'Department', 'process' => 'Process', 'from' => 'From', 'to' => 'To', 'hours' => 'Hours', 'reason' => 'Reason', 'remarks' => 'Remarks', 'by' => 'Written by'], 'rows' => $rows,
+            'totals' => [['date' => 'TOTAL', 'hours' => round(array_sum(array_column($rows, 'hours')), 2)]]];
     }
 
     protected function buildRunningTime(array $f): array

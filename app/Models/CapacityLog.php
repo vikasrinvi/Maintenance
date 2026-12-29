@@ -30,17 +30,9 @@ class CapacityLog extends Model
     /** Part of the run this copy stands for; see EfficiencyService::shareOut(). */
     public float $share = 1.0;
 
-    public const STOP_REASONS = [
-        'completed'    => 'Batch completed',
-        'day_end'      => 'Work time over',
-        'breakdown'    => 'Machine breakdown',
-        'power_cut'    => 'Power cut',
-        'no_material'  => 'Material not available',
-        'cleaning'     => 'Cleaning',
-        'other'        => 'Other',
-    ];
+    /** Finished for good, or one of the reasons in MachineStop::REASONS. */
+    public const STOP_REASONS = ['completed' => 'Batch completed'] + MachineStop::REASONS;
 
-    public const PAUSE_REASONS = ['lunch' => 'Lunch or tea', 'power_cut' => 'Power cut', 'no_material' => 'Material not available', 'cleaning' => 'Cleaning', 'repair' => 'Small repair', 'day_end' => 'Work time over', 'other' => 'Other'];
 
     /** Minutes the machine really ran until $until (now, or when it was stopped). */
     public function workedMinutes(?Carbon $until = null): int

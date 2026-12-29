@@ -29,6 +29,7 @@ use App\Models\User;
 use App\Models\Vendor;
 use App\Models\WorkOrder;
 use App\Models\LogType;
+use App\Models\MachineStop;
 use App\Models\SafetyPermit;
 use App\Models\VendorService;
 use App\Services\ApprovalWorkflowService;
@@ -114,7 +115,7 @@ class ShowcaseService
     protected const ACTIVITY = [
         'pm_notifications', 'pm_attachments', 'pm_meeting_actions', 'pm_meetings', 'pm_register_entries', 'pm_register_points', 'pm_purchase_quotes', 'pm_purchase_items', 'pm_purchases', 'pm_tool_moves', 'pm_tools', 'pm_log_items', 'pm_logs', 'pm_schedules', 'pm_loto_records', 'pm_safety_permits', 'pm_work_order_verifications', 'pm_work_order_labour', 'pm_work_order_tasks',
         'pm_stock_transactions', 'pm_purchase_requests', 'pm_approvals', 'pm_technical_assessment_spares', 'pm_technical_assessments', 'pm_request_inspections', 'pm_work_orders', 'pm_requests', 'pm_plans',
-        'pm_capacity_logs', 'pm_calibration_records', 'pm_calibrations', 'pm_compliance_records', 'pm_compliances', 'pm_vendor_services', 'pm_amc_visits', 'pm_amc_assets', 'pm_amc_contracts', 'pm_asset_bom', 'pm_spares',
+        'pm_machine_stops', 'pm_capacity_logs', 'pm_calibration_records', 'pm_calibrations', 'pm_compliance_records', 'pm_compliances', 'pm_vendor_services', 'pm_amc_visits', 'pm_amc_assets', 'pm_amc_contracts', 'pm_asset_bom', 'pm_spares',
         'pm_daily_logs', 'pm_asset_readings', 'pm_sequences',
     ];
 
@@ -330,6 +331,9 @@ class ShowcaseService
         $operators = [$this->users['employee']->id, $this->users['operator']->id];
         $departmentBase = [];
         $rows = [];
+        $stops = [];
+        $why = [['lunch', null], ['power_cut', 'Line was off'], ['no_material', 'Waiting for the store'], ['repair', 'Belt set again'], ['cleaning', null], ['lunch', null], ['repair', 'Bolt tightened'], ['no_worker', null]];
+        $stopRow = fn ($asset, $process, $from, $to, $w) => ['asset_id' => $asset->id, 'process_id' => $process->id, 'started_at' => $from->toDateTimeString(), 'ended_at' => $to?->toDateTimeString(), 'reason' => $w[0], 'remarks' => $w[1], 'created_by' => $operators[0], 'created_at' => $from->toDateTimeString(), 'updated_at' => $from->toDateTimeString()];
         $batch = 1000;
 
         foreach ($this->machines as $i => $asset) {
@@ -360,7 +364,7 @@ class ShowcaseService
                 $speed = max(42, min(104, $speed)) / 100;
                 $fill  = $byBatch ? mt_rand(86, 100) / 100 : 1;
                 $hours = $byBatch ? $standard * $fill / $speed : $standard;
-                $paused = $standard <= 24 && mt_rand(1, 100) <= 30 ? mt_rand(2, 6) * 10 : 0;
+                $paused = $standard <= 24 && mt_rand(1, 100) <= 55 ? mt_rand(2, 8) * 10 : 0;
                 $stop  = $time->copy()->addMinutes((int) round($hours * 60) + $paused);
                 if ($stop->gte($this->now)) {
                     if ($standard > 24) {
@@ -370,9 +374,23 @@ class ShowcaseService
                 }
                 $output = round($byBatch ? $rated * $fill : $rated / $ratedHours * $hours * $speed, 2);
                 $chance = mt_rand(1, 100);
-                $rows[] = ['stopped_at' => $stop->toDateTimeString(), 'is_running' => false, 'stop_reason' => $chance <= 88 ? 'completed' : ['breakdown', 'power_cut', 'no_material', 'cleaning', 'day_end'][$chance % 5],
-                    'hours_run' => round($hours, 2), 'output_quantity' => $output, 'entered_quantity' => $output, 'entered_unit' => $c['unit'], 'paused_minutes' => $paused, 'updated_at' => $stop->toDateTimeString(),
-                ] + $this->runRow($asset, $process, $c, $rated, $ratedHours, $time, $operators[$i % 2], $batch++, $i + $turn);
+                $reason = $chance <= 88 ? 'completed' : ['breakdown', 'power_cut', 'no_material', 'cleaning', 'day_end'][$chance % 5];
+                // With a stop in between, the run is written as two periods, each with its own output
+                $first = $paused ? mt_rand(35, 65) / 100 : 1;
+                $number = $batch++;
+                $from = $time->copy();
+                foreach ($paused ? [$first, 1 - $first] : [1] as $n => $part) {
+                    $to = $from->copy()->addMinutes((int) round($hours * 60 * $part));
+                    $made = $n ? round($output - round($output * $first, 2), 2) : round($output * $part, 2);
+                    $w = $why[$number % count($why)];
+                    $rows[] = ['stopped_at' => $to->toDateTimeString(), 'is_running' => false, 'stop_reason' => $paused && !$n ? $w[0] : $reason, 'hours_run' => round($hours * $part, 2), 'output_quantity' => $made, 'entered_quantity' => $made, 'entered_unit' => $c['unit'], 'updated_at' => $to->toDateTimeString(),
+                    ] + $this->runRow($asset, $process, $c, $rated, $ratedHours, $from, $operators[$i % 2], $number, $i + $turn);
+                    if ($paused && !$n) {
+                        $stops[] = $stopRow($asset, $process, $to, $from = $to->copy()->addMinutes($paused), $w);
+                    } elseif (!in_array($reason, ['completed', 'day_end'])) {
+                        $stops[] = $stopRow($asset, $process, $to, $to->copy()->addMinutes(mt_rand(3, 16) * 10)->min($this->now), [$reason, $reason === 'breakdown' ? 'Technician called' : null]);
+                    }
+                }
                 $time = $standard <= 24 ? $stop->copy()->addDay()->startOfDay()->setTime(8, 0) : $stop->copy()->addHours(mt_rand(10, 60));
             }
         }
@@ -385,14 +403,35 @@ class ShowcaseService
                 $standard = min(20, $c['basis'] === 'batch' ? ($c['hours'] ?: 6) : 8);
                 [$rated, $ratedHours] = Units::rating($c['capacity'], $c['basis'], $c['hours'] ?: $standard);
                 $time = $this->now->copy()->subMinutes((int) ($standard * 60 * [.35, .7, 1.25, .5, .85, .2, .6, 1.1, .4][$n]));
+                if ($n === 7) {
+                    $time = $time->min($this->now->copy()->subMinutes(330));
+                }
                 // Nothing may still be written for the same time
                 $rows = array_values(array_filter($rows, fn ($r) => $r['asset_id'] !== $asset->id || ($r['stopped_at'] && $r['stopped_at'] <= $time->toDateTimeString())));
+                $stops = array_values(array_filter($stops, fn ($r) => $r['asset_id'] !== $asset->id || $r['ended_at'] <= $time->toDateTimeString()));
+                // One machine per company ran twice today and stands now with a problem
+                if ($n === 7) {
+                    foreach ([[330, 210], [180, 40]] as $k => [$a, $b]) {
+                        $begin = $this->now->copy()->subMinutes($a); $end = $this->now->copy()->subMinutes($b);
+                        $made = round($rated / $ratedHours * ($a - $b) / 60 * (.78 + $k * .06), 1);
+                        $rows[] = ['stopped_at' => $end->toDateTimeString(), 'is_running' => false, 'stop_reason' => $k ? 'breakdown' : 'power_cut', 'hours_run' => round(($a - $b) / 60, 2), 'output_quantity' => $made, 'entered_quantity' => $made, 'entered_unit' => $c['unit']] + $this->runRow($asset, $process, $c, $rated, $ratedHours, $begin, $operators[0], $batch, $n);
+                        $stops[] = $stopRow($asset, $process, $end, $k ? null : $this->now->copy()->subMinutes(180), $k ? ['breakdown', 'Bearing makes noise'] : ['power_cut', null]);
+                    }
+                    $batch++;
+                    continue;
+                }
                 $pause = in_array($n, [3, 6]) ? ['paused_at' => $this->now->copy()->subMinutes(25)->toDateTimeString(), 'pause_reason' => $n === 3 ? 'power_cut' : 'lunch'] : [];
+                if ($pause) {
+                    $stops[] = $stopRow($asset, $process, $this->now->copy()->subMinutes(25), null, [$pause['pause_reason'], null]);
+                }
                 $rows[] = $pause + $this->runRow($asset, $process, $c, $rated, $ratedHours, $time, $operators[$n % 2], $batch++, $n);
             }
         }
         foreach (array_chunk($rows, 400) as $chunk) {
             CapacityLog::insert($chunk);
+        }
+        foreach (array_chunk($stops, 400) as $chunk) {
+            MachineStop::insert($chunk);
         }
     }
 

@@ -23,6 +23,7 @@ class Menu
             ]],
             'machines' => ['Machines', 'Start, stop, service and efficiency', 'bi-gear-wide-connected', [
                 ['Start or stop a machine', 'Write when it ran and what it made', 'bi-power', route('production.index'), 'pm.production.view'],
+                ['Monthly machine sheet', 'Every run and stop, day by day', 'bi-table', route('production.sheet'), 'pm.production.view'],
                 ['What machines need', 'Slow machines, late service, missing parts', 'bi-heart-pulse', route('machine-needs'), 'pm.assets.view'],
                 ['Machine list', 'All machines and their history', 'bi-card-list', route('assets.index'), 'pm.assets.view'],
                 ['Service due', 'Service to be done now', 'bi-calendar-check', route('pm.schedules.index'), 'pm.pm.view'],

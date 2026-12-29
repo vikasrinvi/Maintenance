@@ -2,13 +2,13 @@
 @section('title', 'Finished runs')
 @section('page-title', 'Finished runs')
 @section('back', route('production.index')) @section('back-title', 'Start or stop a machine')
-@section('page-actions')@can('pm.reports.view')<a href="{{ route('reports.show', ['report' => 'running-time', 'from' => $f['from'], 'to' => $f['to']] + array_filter(['department_id' => $f['department_id'], 'asset_id' => $f['asset_id']])) }}" class="btn btn-light border"><i class="bi bi-file-earmark-spreadsheet"></i> Excel</a>@endcan @endsection
+@section('page-actions')<a href="{{ route('production.sheet') }}" class="btn btn-light border"><i class="bi bi-table"></i> Monthly sheet</a> @can('pm.reports.view')<a href="{{ route('reports.show', ['report' => 'running-time', 'from' => $f['from'], 'to' => $f['to']] + array_filter(['department_id' => $f['department_id'], 'asset_id' => $f['asset_id']])) }}" class="btn btn-light border"><i class="bi bi-file-earmark-spreadsheet"></i> Excel</a>@endcan @endsection
 @section('content')
 @can('pm.production.manage')
 <details class="card more" @if($errors->any()) open @endif><summary class="card-body">Write a run that is already finished</summary><form method="POST" action="{{ route('production.store') }}" class="card-body pt-0 row g-3">@csrf
     @include('production._fields', ['p' => 'b'])
     @include('production._times')
-    <div class="col-12"><button class="btn btn-primary">Save</button><div class="form-text">Give start and stop time, or only the hours. Use the stop date for processes that take several days.</div></div>
+    <div class="col-12"><button class="btn btn-primary">Save</button><div class="form-text">Give start and stop time, or only the hours. With both, the hours you write count. Use the stop date for processes that take several days.</div></div>
 </form></details>
 @endcan
 <form class="filter-bar row g-2" method="GET">
@@ -29,7 +29,7 @@
     <thead><tr><th>Date</th><th>Machine</th><th>Process / batch</th><th>Start – stop</th><th class="text-end">Hours</th><th class="text-end">Expected</th><th class="text-end">Output</th><th class="text-end">Efficiency</th><th>Operator</th><th></th></tr></thead>
     <tbody>@forelse($logs as $l)
     <tr><td class="text-nowrap">{{ show_date($l->log_date) }}</td><td><a href="{{ route('assets.show', $l->asset_id) }}">{{ $l->asset->name }}</a><div class="text-muted small">{{ $l->asset->asset_code }} · {{ $l->asset->department?->name }}</div></td><td class="small">{{ $l->process?->name }}<div class="text-muted">{{ collect([$l->item_name, $l->job_no, $l->batch_no])->filter()->join(' · ') }}</div></td>
-        <td class="small text-nowrap">{{ $l->started_at ? $l->started_at->format('h:i A') . ' – ' . $l->stopped_at->format($l->stopped_at->isSameDay($l->started_at) ? 'h:i A' : 'd M h:i A') : '-' }}</td><td class="text-end">{{ $l->hours_run + 0 }}</td>
+        <td class="small text-nowrap">{{ $l->started_at ? $l->started_at->format('h:i A') . ' – ' . $l->stopped_at->format($l->stopped_at->isSameDay($l->started_at) ? 'h:i A' : 'd M h:i A') : '-' }}</td><td class="text-end">{{ $l->hours_run + 0 }}@if($l->clock_hours !== null)<div class="text-muted small">Clock: {{ $l->clock_hours + 0 }} h</div>@endif</td>
         <td class="text-end text-muted">{{ $l->expectedOutput() !== null ? number_format($l->expectedOutput(), 1) : '-' }}</td><td class="text-end">{{ $l->outputText() }}</td>
         <td class="text-end">@if(($e = $l->efficiency()) !== null)<span class="badge text-bg-{{ $e >= $target ? 'success' : 'warning' }}">{{ $e }}%</span>@else<span class="text-muted small">{{ $l->rated_capacity > 0 ? round($l->filled() * 100, 1) . '% of capacity' : 'Capacity not set' }}</span>@endif</td>
         <td class="small">{{ $l->operator?->name }}@if($l->stop_reason && $l->stop_reason !== 'completed')<div>{{ \App\Models\CapacityLog::STOP_REASONS[$l->stop_reason] ?? '' }}</div>@endif @if($l->remarks)<div class="text-muted">{{ $l->remarks }}</div>@endif</td>

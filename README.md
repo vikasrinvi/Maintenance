@@ -555,7 +555,21 @@ A company without machines in the ERP gets sample machines (`pm_assets.is_demo`)
 * **Shifts** are gone from every screen, form, report and import. Registers have one line a day. The old tables `pm_shifts` and
   `pm_shift_handovers` are left in the database, unused, so nothing is lost.
 
+### Version 2.2 – periods, stops and the monthly sheet
+
+Upgrade: `php artisan migrate`, then `php artisan optimize:clear`.
+
+* **Periods** – *Stop* closes a period with its own output and a reason (power cut, breakdown, no material ...). *Start again* goes on
+  with the same job. So a day reads 9:00 – 11:00 50 kg, stopped, 11:30 – 3:00 100 kg. Without an amount the batch only waits.
+* **Own hours** – when stopping or correcting, other hours than the clock can be written. They count for efficiency; the clock time is kept
+  in `clock_hours`. More than 24 hours a day are refused.
+* **Stops** (`pm_machine_stops`) – every stop with from, to and reason, also written afterwards. Report *Machine Stops*.
+  *Work time over* is shown but does not count as lost time.
+* **Monthly machine sheet** (`/production/sheet`) – by department, process and machine; for one machine every day with its periods. Excel export.
+
 ## 19. Change log
+
+* **v2.2 (Dec 2026)** – periods, stops with reasons, own hours, monthly machine sheet; see section 18.
 
 * **v2.1 (Dec 2026)** – see section 18.
 

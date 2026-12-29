@@ -33,7 +33,7 @@ class SmokeRoutesTest extends TestCase
             '/purchase-requests', '/purchases', '/purchases/create', '/purchases/create?from=missing-tools', '/purchases/create?from=low-stock', '/purchases/create?spare_id=1', '/purchases/create?kind=machine&title=x',
             '/tools', '/tools/missing', '/tools/count', '/tools/create', '/meetings', '/meetings/create', '/meetings/create?amc_id=1', '/machine-needs', '/analytics',
             '/registers', '/registers/ac', '/registers/cctv?date=2026-01-02', '/registers/machines/month', '/go/repair', '/go/machines', '/go/daily', '/go/store', '/go/buy', '/go/reports', '/go/settings',
-            '/daily-logs', '/daily-logs/create', '/daily-logs/create?log_type_id=1', '/registers/report', '/registers/report?export=csv', '/registers/report?export=pdf', '/registers/ac/lines', '/planning', '/planning?days=90', '/planning?export=csv', '/menu', '/production/runs',
+            '/daily-logs', '/daily-logs/create', '/daily-logs/create?log_type_id=1', '/registers/report', '/registers/report?export=csv', '/registers/report?export=pdf', '/registers/ac/lines', '/planning', '/planning?days=90', '/planning?export=csv', '/menu', '/production/runs', '/production/sheet', '/production/sheet?asset_id=2&month=2026-01', '/production/sheet?export=csv',
             '/amc', '/amc/create', '/amc/1', '/amc/1/edit', '/vendors', '/vendors/create', '/vendors/1', '/vendors/1/edit',
             '/compliances', '/compliances/create', '/compliances/1', '/compliances/1/edit',
             '/calibrations', '/calibrations/create', '/calibrations/1', '/calibrations/1/edit',
