@@ -72,8 +72,13 @@ class RolePermissionSeeder extends Seeder
                 'pm.stock.receive' => 'Receive stock',
                 'pm.stock.issue'   => 'Issue / return stock',
                 'pm.stock.adjust'  => 'Stock adjustments',
-                'pm.purchase.view'   => 'View purchase requisitions',
-                'pm.purchase.manage' => 'Raise / process purchase requisitions',
+                'pm.purchase.view'   => 'See purchases and quotations',
+                'pm.purchase.manage' => 'Ask to buy, add quotations, order and receive',
+                'pm.purchase.approve' => 'Approve purchases',
+                'pm.tools.view'      => 'See the tool store',
+                'pm.tools.manage'    => 'Give, take back and count tools',
+                'pm.meetings.view'   => 'See meeting notes (MOM)',
+                'pm.meetings.manage' => 'Write meeting notes (MOM)',
             ],
             'logs' => [
                 'pm.logs.view'       => 'View daily plant logs',
@@ -109,7 +114,7 @@ class RolePermissionSeeder extends Seeder
     {
         $view = ['pm.dashboard.view', 'pm.dashboard.analytics', 'pm.requests.view_all', 'pm.production.view', 'pm.assets.view', 'pm.requests.view', 'pm.workorders.view', 'pm.pm.view',
                  'pm.safety.view', 'pm.stock.view', 'pm.purchase.view', 'pm.logs.view', 'pm.handover.view',
-                 'pm.amc.view', 'pm.compliance.view'];
+                 'pm.amc.view', 'pm.compliance.view', 'pm.tools.view', 'pm.meetings.view'];
 
         return [
             'super-admin' => ['Super Admin', 'Full access to everything', ['*']],
@@ -124,17 +129,17 @@ class RolePermissionSeeder extends Seeder
             'maintenance-supervisor' => ['Maintenance Supervisor', 'Assign and manage work orders',
                 array_merge($view, ['pm.assets.create', 'pm.assets.edit', 'pm.assets.readings', 'pm.requests.create', 'pm.requests.manage',
                     'pm.workorders.create', 'pm.workorders.assign', 'pm.workorders.execute', 'pm.workorders.verify', 'pm.workorders.cancel',
-                    'pm.requests.escalation', 'pm.production.manage', 'pm.process.manage', 'pm.reports.build', 'pm.pm.manage', 'pm.pm.execute', 'pm.safety.manage', 'pm.handover.manage', 'pm.purchase.manage', 'pm.reports.view'])],
+                    'pm.requests.escalation', 'pm.production.manage', 'pm.process.manage', 'pm.reports.build', 'pm.pm.manage', 'pm.pm.execute', 'pm.safety.manage', 'pm.handover.manage', 'pm.purchase.manage', 'pm.reports.view', 'pm.tools.manage', 'pm.meetings.manage', 'pm.logs.manage'])],
             'technician' => ['Technician', 'Execute assigned maintenance',
                 ['pm.dashboard.view', 'pm.assets.view', 'pm.assets.readings', 'pm.requests.view', 'pm.requests.create', 'pm.workorders.view',
-                 'pm.workorders.execute', 'pm.pm.view', 'pm.pm.execute', 'pm.safety.view', 'pm.safety.manage', 'pm.stock.view', 'pm.handover.view', 'pm.handover.manage']],
+                 'pm.workorders.execute', 'pm.pm.view', 'pm.pm.execute', 'pm.safety.view', 'pm.safety.manage', 'pm.stock.view', 'pm.handover.view', 'pm.handover.manage', 'pm.tools.view', 'pm.logs.view', 'pm.logs.manage']],
             'budget-approver' => ['Budget / Admin Approver', 'Approve or reject expenditure',
-                ['pm.dashboard.view', 'pm.dashboard.analytics', 'pm.production.view', 'pm.assets.view', 'pm.requests.view', 'pm.requests.approve', 'pm.requests.emergency', 'pm.workorders.view', 'pm.purchase.view', 'pm.purchase.manage', 'pm.reports.view', 'pm.reports.build']],
+                ['pm.dashboard.view', 'pm.dashboard.analytics', 'pm.production.view', 'pm.assets.view', 'pm.requests.view', 'pm.requests.approve', 'pm.requests.emergency', 'pm.workorders.view', 'pm.purchase.view', 'pm.purchase.manage', 'pm.purchase.approve', 'pm.meetings.view', 'pm.meetings.manage', 'pm.amc.view', 'pm.tools.view', 'pm.reports.view', 'pm.reports.build']],
             'safety-officer' => ['Safety Officer', 'PTW and LOTO control',
                 ['pm.dashboard.view', 'pm.assets.view', 'pm.workorders.view', 'pm.safety.view', 'pm.safety.manage', 'pm.safety.approve']],
             'store-manager' => ['Store Manager', 'Spare stock and material issue',
                 ['pm.dashboard.view', 'pm.assets.view', 'pm.workorders.view', 'pm.stock.view', 'pm.stock.manage', 'pm.stock.receive', 'pm.stock.issue',
-                 'pm.stock.adjust', 'pm.purchase.view', 'pm.purchase.manage', 'pm.vendors.manage', 'pm.reports.view']],
+                 'pm.stock.adjust', 'pm.purchase.view', 'pm.purchase.manage', 'pm.vendors.manage', 'pm.reports.view', 'pm.tools.view', 'pm.tools.manage', 'pm.amc.view', 'pm.meetings.view']],
             'plant-operator' => ['Plant Operator', 'Daily plant logs',
                 ['pm.dashboard.view', 'pm.assets.view', 'pm.assets.readings', 'pm.requests.view', 'pm.requests.create', 'pm.production.view', 'pm.production.manage', 'pm.logs.view', 'pm.logs.manage', 'pm.handover.view', 'pm.handover.manage']],
             'compliance-officer' => ['Compliance Officer', 'Statutory and calibration records',

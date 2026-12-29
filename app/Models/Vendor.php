@@ -16,6 +16,21 @@ class Vendor extends Model
         return $this->hasMany(AmcContract::class);
     }
 
+    public function purchases(): HasMany
+    {
+        return $this->hasMany(Purchase::class)->latest('id');
+    }
+
+    public function quotes(): HasMany
+    {
+        return $this->hasMany(PurchaseQuote::class)->whereHas('purchase')->latest('id');
+    }
+
+    public function meetings(): HasMany
+    {
+        return $this->hasMany(Meeting::class)->latest('held_at');
+    }
+
     public function serviceRecords(): HasMany
     {
         return $this->hasMany(VendorService::class);

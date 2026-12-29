@@ -5,7 +5,7 @@
 @section('content')
 @include('admin.masters._nav')
 <div class="row g-3"><div class="col-lg-8"><div class="card"><div class="table-responsive"><table class="table table-hover mb-0">
-    <thead><tr><th>Code</th><th>Department</th><th>Plant</th><th>Head</th><th class="text-end">Assets</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>Code</th><th>Department</th><th>Plant</th><th>Head</th><th class="text-end">Machines</th><th>Status</th><th></th></tr></thead>
     <tbody>@foreach($departments as $d)<tr><td class="fw-semibold">{{ $d->code }}</td><td>{{ $d->name }}</td><td class="small">{{ $d->plant?->name }}</td><td class="small">{{ $d->head?->name }}</td><td class="text-end">{{ $d->assets_count }}</td><td>{!! status_badge($d->is_active ? 'active' : 'inactive') !!}</td><td class="text-end text-nowrap"><a href="{{ route('admin.departments.edit', $d) }}" class="btn btn-sm btn-light"><i class="bi bi-pencil"></i></a><form method="POST" action="{{ route('admin.departments.destroy', $d) }}" class="d-inline" data-confirm="Delete?">@csrf @method('DELETE')<button class="btn btn-sm btn-light text-danger"><i class="bi bi-trash"></i></button></form></td></tr>@endforeach</tbody></table></div></div></div>
 <div class="col-lg-4"><div class="card"><div class="card-header">{{ $department->exists ? 'Edit Department' : 'Add Department' }}</div><div class="card-body"><form method="POST" action="{{ $department->exists ? route('admin.departments.update', $department) : route('admin.departments.store') }}">@csrf @if($department->exists) @method('PUT') @endif
     <div class="mb-2"><label class="form-label required">Code</label><input name="code" class="form-control" value="{{ old('code', $department->code) }}" required></div>

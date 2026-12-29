@@ -1,5 +1,6 @@
 @extends('layouts.app')
 @section('title', 'Machine efficiency')
+@section('page-title', 'Charts')
 @section('content')
 @include('dashboard._bar')
 @php

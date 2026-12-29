@@ -8,11 +8,11 @@
 </head>
 <body onload="window.print()">
 <div class="d-flex justify-content-between align-items-start border-bottom border-2 pb-2 mb-3">
-    <div><h3 class="mb-0">{{ $wo->entity?->name ?? setting('pm.company_name') }}</h3><div>Maintenance Work Order</div></div>
+    <div><h3 class="mb-0">{{ $wo->entity?->name ?? setting('pm.company_name') }}</h3><div>Maintenance Repair job</div></div>
     <div class="text-end"><h3 class="mb-0">{{ $wo->wo_no }}</h3><div>Status: {{ status_label($wo->status) }} · Priority: {{ ucfirst($wo->priority) }}</div><div>Printed {{ now()->format('d M Y H:i') }}</div></div>
 </div>
 <table class="table table-bordered table-sm">
-    <tr><th width="18%">Asset</th><td width="32%">{{ $wo->asset->asset_code }} – {{ $wo->asset->name }}</td><th width="18%">Location</th><td>{{ $wo->asset->location }}</td></tr>
+    <tr><th width="18%">Machine</th><td width="32%">{{ $wo->asset->asset_code }} – {{ $wo->asset->name }}</td><th width="18%">Location</th><td>{{ $wo->asset->location }}</td></tr>
     <tr><th>Request No.</th><td>{{ $wo->request?->request_no ?? status_label($wo->source) }}</td><th>Work Type</th><td>{{ status_label($wo->work_type) }}</td></tr>
     <tr><th>Team / Technician</th><td>{{ $wo->team?->name }} / {{ $wo->technician?->name ?? '________________' }}</td><th>Planned</th><td>{{ show_date($wo->planned_start) }} to {{ show_date($wo->planned_end) }}</td></tr>
     <tr><th>Actual Start / End</th><td>{{ show_datetime($wo->actual_start) }} / {{ show_datetime($wo->actual_end) }}</td><th>Permit Required</th><td>{{ $wo->permit_required ? 'YES – ' . $wo->permits->pluck('permit_no')->join(', ') : 'No' }}</td></tr>

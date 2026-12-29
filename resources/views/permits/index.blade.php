@@ -11,7 +11,7 @@
     <div class="col-md-2"><button class="btn btn-primary"><i class="bi bi-search"></i></button></div>
 </form>
 <div class="card"><div class="table-responsive"><table class="table table-hover mb-0">
-    <thead><tr><th>Permit</th><th>Type</th><th>Asset</th><th>Work Order</th><th>Valid</th><th>Issued By</th><th>Approved By</th><th>Status</th></tr></thead>
+    <thead><tr><th>Permit</th><th>Type</th><th>Machine</th><th>Repair job</th><th>Valid</th><th>Issued By</th><th>Approved By</th><th>Status</th></tr></thead>
     <tbody>@forelse($permits as $p)
     <tr><td><a href="{{ route('permits.show', $p) }}" class="fw-semibold">{{ $p->permit_no }}</a></td><td>{{ \App\Models\SafetyPermit::TYPES[$p->permit_type] ?? $p->permit_type }}</td><td>{{ $p->asset->name }}</td><td>@if($p->workOrder)<a href="{{ route('work-orders.show', $p->workOrder) }}">{{ $p->workOrder->wo_no }}</a>@endif</td><td class="small">{{ show_datetime($p->valid_from) }}<br>{{ show_datetime($p->valid_until) }}</td><td>{{ $p->issuer->name }}</td><td>{{ $p->approver?->name ?? '-' }}</td><td>{!! status_badge($p->status, \App\Models\SafetyPermit::STATUSES[$p->status] ?? null) !!}</td></tr>
     @empty<tr><td colspan="8">@include('partials.empty', ['message' => 'No permits.'])</td></tr>@endforelse</tbody></table></div>

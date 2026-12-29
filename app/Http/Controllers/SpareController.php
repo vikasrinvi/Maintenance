@@ -39,7 +39,7 @@ class SpareController extends Controller
 
     public function show(Spare $spare)
     {
-        $spare->load(['category', 'preferredVendor', 'bomItems.asset', 'purchaseRequests']);
+        $spare->load(['category', 'preferredVendor', 'bomItems.asset', 'purchaseItems.purchase']);
         $transactions = $spare->transactions()->with(['user', 'workOrder'])->paginate(25);
         return view('spares.show', ['spare' => $spare, 'transactions' => $transactions, 'vendors' => Vendor::where('is_active', true)->orderBy('name')->get()]);
     }

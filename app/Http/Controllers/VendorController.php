@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Vendor;
+use App\Services\PurchaseService;
 use Illuminate\Http\Request;
 
 class VendorController extends Controller
@@ -29,7 +30,7 @@ class VendorController extends Controller
 
     public function show(Vendor $vendor)
     {
-        $vendor->load(['contracts.assets', 'serviceRecords.workOrder', 'serviceRecords.contract']);
+        $vendor->load(['contracts.assets', 'serviceRecords.workOrder', 'serviceRecords.contract', 'purchases', 'quotes.purchase', 'meetings']);
         return view('vendors.show', compact('vendor'));
     }
 
@@ -47,6 +48,9 @@ class VendorController extends Controller
 
     protected function validated(Request $request, ?Vendor $vendor = null): array
     {
+        if (!$request->code) {
+            $request->merge(['code' => $vendor?->code ?? PurchaseService::vendorCode()]);
+        }
         $data = $request->validate([
             'code'           => 'required|string|max:30|unique:pm_vendors,code,' . ($vendor?->id ?? 'NULL'),
             'name'           => 'required|string|max:150',

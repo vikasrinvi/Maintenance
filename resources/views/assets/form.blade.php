@@ -1,7 +1,7 @@
 @extends('layouts.app')
-@section('title', $asset->exists ? 'Edit Asset' : 'New Asset')
-@section('page-title', $asset->exists ? 'Edit Asset ' . $asset->asset_code : 'Register New Asset')
-@section('breadcrumb')<li class="breadcrumb-item"><a href="{{ route('assets.index') }}">Assets</a></li><li class="breadcrumb-item active">{{ $asset->exists ? 'Edit' : 'New' }}</li>@endsection
+@section('title', $asset->exists ? 'Edit Machine' : 'New Machine')
+@section('page-title', $asset->exists ? 'Edit Machine ' . $asset->asset_code : 'Register New Machine')
+@section('breadcrumb')<li class="breadcrumb-item"><a href="{{ route('assets.index') }}">Machines</a></li><li class="breadcrumb-item active">{{ $asset->exists ? 'Edit' : 'New' }}</li>@endsection
 
 @section('content')
 <form method="POST" action="{{ $asset->exists ? route('assets.update', $asset) : route('assets.store') }}" enctype="multipart/form-data">
@@ -12,11 +12,11 @@
             <div class="card">
                 <div class="card-header">Basic Information</div>
                 <div class="card-body row g-3">
-                    <div class="col-md-4"><label class="form-label required">Asset Code</label><input name="asset_code" class="form-control" value="{{ old('asset_code', $asset->asset_code) }}" required placeholder="e.g. CMP-01"></div>
-                    <div class="col-md-8"><label class="form-label required">Asset Name</label><input name="name" class="form-control" value="{{ old('name', $asset->name) }}" required></div>
+                    <div class="col-md-4"><label class="form-label required">Machine Code</label><input name="asset_code" class="form-control" value="{{ old('asset_code', $asset->asset_code) }}" required placeholder="e.g. CMP-01"></div>
+                    <div class="col-md-8"><label class="form-label required">Machine Name</label><input name="name" class="form-control" value="{{ old('name', $asset->name) }}" required></div>
                     <div class="col-md-4"><label class="form-label">Category</label>
                         <select name="category_id" class="form-select"><option value="">-</option>@foreach($categories as $c)<option value="{{ $c->id }}" @selected(old('category_id', $asset->category_id) == $c->id)>{{ $c->name }}</option>@endforeach</select></div>
-                    <div class="col-md-8"><label class="form-label">Parent Asset <small class="text-muted">(for hierarchy, e.g. the machine this motor belongs to)</small></label>
+                    <div class="col-md-8"><label class="form-label">Parent Machine <small class="text-muted">(for hierarchy, e.g. the machine this motor belongs to)</small></label>
                         <select name="parent_id" class="form-select"><option value="">- None (top level) -</option>@foreach($parents as $p)@if($p->id !== $asset->id)<option value="{{ $p->id }}" @selected(old('parent_id', $asset->parent_id) == $p->id)>{{ $p->asset_code }} - {{ $p->name }}</option>@endif @endforeach</select></div>
                     @if($companies->count() > 1)
                     <div class="col-md-4"><label class="form-label required" for="ent">Company</label>
@@ -73,7 +73,7 @@
             </div>
             <div class="card">
                 <div class="card-body d-grid gap-2">
-                    <button class="btn btn-primary"><i class="bi bi-save me-1"></i> {{ $asset->exists ? 'Update Asset' : 'Create Asset' }}</button>
+                    <button class="btn btn-primary"><i class="bi bi-save me-1"></i> {{ $asset->exists ? 'Update Machine' : 'Create Machine' }}</button>
                     <a href="{{ $asset->exists ? route('assets.show', $asset) : route('assets.index') }}" class="btn btn-light">Cancel</a>
                 </div>
             </div>

@@ -15,7 +15,6 @@
 @endsection
 
 @section('content')
-@if($errors->any())<div class="alert alert-danger">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>@endif
 @include('partials.requests.tracker')
 
 <div class="row g-3">
@@ -111,7 +110,7 @@
                     <div class="col-md-6"><label class="form-label required">Nature of Failure</label><textarea name="failure_nature" class="form-control" rows="3" required></textarea></div>
                     <div class="col-md-6"><label class="form-label">Probable Root Cause</label><textarea name="probable_root_cause" class="form-control" rows="3"></textarea></div>
                     <div class="col-md-4"><div class="form-check form-switch mt-4"><input type="checkbox" name="external_vendor_required" value="1" class="form-check-input" id="ext" data-toggle-target="#vendorBox" data-toggle-values="1"><label class="form-check-label" for="ext">External vendor required</label></div></div>
-                    <div class="col-md-4" id="vendorBox"><label class="form-label">Vendor</label><select name="vendor_id" class="form-select"><option value="">-</option>@foreach($vendors as $v)<option value="{{ $v->id }}">{{ $v->name }}</option>@endforeach</select></div>
+                    <div class="col-md-4" id="vendorBox"><label class="form-label">Supplier</label><select name="vendor_id" class="form-select"><option value="">-</option>@foreach($vendors as $v)<option value="{{ $v->id }}">{{ $v->name }}</option>@endforeach</select></div>
                     <div class="col-md-4"><div class="form-check form-switch mt-4"><input type="checkbox" name="permit_required" value="1" class="form-check-input" id="ptw"><label class="form-check-label" for="ptw">Permit to Work (PTW) required</label></div></div>
 
                     <div class="col-12"><label class="form-label">Required Spare Parts</label>
@@ -158,7 +157,7 @@
                     <div class="col-md-6"><label class="form-label required">Remarks</label><input name="remarks" class="form-control" required placeholder="Mandatory for every decision"></div>
                     <div class="col-md-8">@include('partials.step-files', ['type' => 'document'])</div>
                     <div class="col-12 d-flex gap-2 flex-wrap">
-                        <button name="action" value="approved" class="btn btn-success" @disabled($overLimit || $own)><i class="bi bi-check-lg me-1"></i> Approve &amp; Generate Work Order</button>
+                        <button name="action" value="approved" class="btn btn-success" @disabled($overLimit || $own)><i class="bi bi-check-lg me-1"></i> Approve &amp; Generate Repair job</button>
                         <button name="action" value="sent_back" class="btn btn-outline-warning"><i class="bi bi-arrow-counterclockwise me-1"></i> Send Back for Clarification</button>
                         <button name="action" value="rejected" class="btn btn-outline-danger"><i class="bi bi-x-lg me-1"></i> Reject</button>
                     </div>
@@ -196,7 +195,7 @@
             <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#t-insp">Inspections <span class="badge text-bg-light">{{ $r->inspections->count() }}</span></button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#t-assess">Assessments <span class="badge text-bg-light">{{ $r->assessments->count() }}</span></button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#t-appr">Approvals <span class="badge text-bg-light">{{ $r->approvals->count() }}</span></button></li>
-            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#t-wo">Work Orders <span class="badge text-bg-light">{{ $r->workOrders->count() }}</span></button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#t-wo">Repair jobs <span class="badge text-bg-light">{{ $r->workOrders->count() }}</span></button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#t-files">All Files <span class="badge text-bg-light">{{ $files->count() }}</span></button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#t-hist">History</button></li>
         </ul>
@@ -227,7 +226,7 @@
                         <dt>Nature of Failure</dt><dd>{{ $a->failure_nature }}</dd>
                         <dt>Probable Root Cause</dt><dd>{{ $a->probable_root_cause ?? '-' }}</dd>
                         <dt>Action</dt><dd>{{ status_label($a->action_required) }} · Manpower: {{ $a->required_manpower ?? '-' }}</dd>
-                        <dt>External Vendor</dt><dd>{{ $a->external_vendor_required ? ($a->vendor?->name ?? 'Yes') : 'No' }} {!! $a->permit_required ? '<span class="badge text-bg-warning">PTW required</span>' : '' !!}</dd>
+                        <dt>External Supplier</dt><dd>{{ $a->external_vendor_required ? ($a->vendor?->name ?? 'Yes') : 'No' }} {!! $a->permit_required ? '<span class="badge text-bg-warning">PTW required</span>' : '' !!}</dd>
                         <dt>Est. Downtime</dt><dd>{{ $a->estimated_downtime_hours }} hrs</dd>
                         <dt>Estimated Cost</dt><dd>Labour {{ money($a->estimated_labour_cost) }} + Material {{ money($a->estimated_material_cost) }} + Service {{ money($a->estimated_service_cost) }} = <strong>{{ money($a->total_estimated_cost) }}</strong></dd>
                         <dt>Recommendation</dt><dd>{{ $a->recommendation ?? '-' }}</dd>
@@ -250,10 +249,10 @@
             </div>
             <div class="tab-pane fade" id="t-wo">
                 <div class="card"><div class="table-responsive"><table class="table mb-0">
-                    <thead><tr><th>Work Order</th><th>Source</th><th>Technician</th><th>Planned</th><th>Status</th><th class="text-end">Actual Cost</th></tr></thead>
+                    <thead><tr><th>Repair job</th><th>Source</th><th>Technician</th><th>Planned</th><th>Status</th><th class="text-end">Actual Cost</th></tr></thead>
                     <tbody>@forelse($r->workOrders as $w)
                     <tr><td><a href="{{ route('work-orders.show', $w) }}" class="fw-semibold">{{ $w->wo_no }}</a></td><td>{{ status_label($w->source) }}</td><td>{{ $w->technician?->name ?? '-' }}</td><td class="small">{{ show_date($w->planned_start) }} – {{ show_date($w->planned_end) }}</td><td>{!! status_badge($w->status) !!}</td><td class="text-end">{{ money($w->actual_cost) }}</td></tr>
-                    @empty<tr><td colspan="6" class="text-muted small">No work order yet. Generated automatically on approval.</td></tr>@endforelse</tbody></table></div></div>
+                    @empty<tr><td colspan="6" class="text-muted small">No repair job yet. It is made after approval.</td></tr>@endforelse</tbody></table></div></div>
             </div>
             <div class="tab-pane fade" id="t-files"><div class="card"><div class="table-responsive"><table class="table mb-0">
                 <thead><tr><th>File</th><th>Type</th><th>Step</th><th>Added by</th><th>Date</th><th></th></tr></thead>
@@ -278,8 +277,8 @@
             </div>
         </div>
         @endif
-        @if($r->purchaseRequests->isNotEmpty())
-        <div class="card"><div class="card-header">Purchase Requisitions</div><ul class="list-group list-group-flush">@foreach($r->purchaseRequests as $pr)<li class="list-group-item d-flex justify-content-between"><a href="{{ route('purchase-requests.show', $pr) }}">{{ $pr->pr_no }} – {{ $pr->spare->name }}</a>{!! status_badge($pr->status) !!}</li>@endforeach</ul></div>
+        @if($r->purchases->isNotEmpty())
+        <div class="card"><div class="card-header">Purchases</div><ul class="list-group list-group-flush">@foreach($r->purchases as $pr)<li class="list-group-item d-flex justify-content-between"><a href="{{ route('purchases.show', $pr) }}">{{ $pr->purchase_no }} – {{ $pr->title }}</a>{!! status_badge($pr->status) !!}</li>@endforeach</ul></div>
         @endif
     </div>
 </div>

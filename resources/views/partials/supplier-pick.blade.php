@@ -1,0 +1,5 @@
+{{-- Choose a supplier or write a new one. Needs $vendors, optional $value and $req --}}
+@php $sid = 'v' . \Illuminate\Support\Str::random(5); @endphp
+<label class="form-label {{ !empty($req) ? 'required' : '' }}" for="{{ $sid }}">Supplier</label>
+<select name="vendor_id" id="{{ $sid }}" class="form-select" data-new-supplier="#{{ $sid }}n"><option value="">Select…</option>@foreach($vendors as $v)<option value="{{ $v->id }}" @selected(old('vendor_id', $value ?? null) == $v->id)>{{ $v->name }}</option>@endforeach</select>
+<details class="more mt-1" id="{{ $sid }}n" @if(old('new_vendor')) open @endif><summary>New supplier</summary><div class="row g-2 mt-0"><div class="col-7"><input name="new_vendor" class="form-control" placeholder="Name" aria-label="New supplier name" value="{{ old('new_vendor') }}" maxlength="150"></div><div class="col-5"><input name="new_vendor_phone" type="tel" class="form-control" placeholder="Phone" aria-label="Phone" value="{{ old('new_vendor_phone') }}" maxlength="30"></div></div></details>

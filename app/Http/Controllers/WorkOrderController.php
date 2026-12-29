@@ -91,7 +91,7 @@ class WorkOrderController extends Controller
     public function show(WorkOrder $workOrder)
     {
         $workOrder->load(['request.requester', 'request.latestAssessment.spares.spare', 'asset', 'department', 'team', 'technician', 'vendor', 'verifier', 'closer',
-            'tasks', 'labour.user', 'verifications.verifier', 'stockTransactions.spare', 'stockTransactions.user', 'permits', 'pmSchedule.plan.checklist.items', 'pmLog', 'attachments.uploader', 'history.user', 'vendorServices.vendor', 'purchaseRequests.spare']);
+            'tasks', 'labour.user', 'verifications.verifier', 'stockTransactions.spare', 'stockTransactions.user', 'permits', 'pmSchedule.plan.checklist.items', 'pmLog', 'attachments.uploader', 'history.user', 'vendorServices.vendor', 'purchases']);
 
         return view('work-orders.show', [
             'wo'          => $workOrder,

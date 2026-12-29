@@ -11,11 +11,11 @@
         <div class="col-md-3"><label class="form-label">Department</label><select name="department_id" class="form-select"><option value="">-</option>@foreach($departments as $d)<option value="{{ $d->id }}" @selected(old('department_id', auth()->user()->department_id) == $d->id)>{{ $d->name }}</option>@endforeach</select></div>
         <div class="col-md-6"><label class="form-label">Handed Over By</label><input class="form-control" value="{{ auth()->user()->name }}" disabled></div>
         <div class="col-md-6"><label class="form-label">Receiving Person</label><select name="received_by" class="form-select"><option value="">Anyone on next shift</option>@foreach($users as $u)@if($u->id !== auth()->id())<option value="{{ $u->id }}" @selected(old('received_by') == $u->id)>{{ $u->name }}</option>@endif @endforeach</select></div>
-        @foreach(['pending_work_orders' => 'Pending Work Orders', 'breakdown_status' => 'Breakdown Status', 'machines_under_observation' => 'Machines Under Observation', 'temporary_repairs' => 'Temporary Repairs', 'safety_issues' => 'Safety Issues', 'spare_shortage' => 'Spare Parts Shortage', 'instructions' => 'Important Instructions', 'remarks' => 'Remarks'] as $field => $label)
+        @foreach(['pending_work_orders' => 'Pending Repair jobs', 'breakdown_status' => 'Breakdown Status', 'machines_under_observation' => 'Machines Under Observation', 'temporary_repairs' => 'Temporary Repairs', 'safety_issues' => 'Safety Issues', 'spare_shortage' => 'Spare Parts Shortage', 'instructions' => 'Important Instructions', 'remarks' => 'Remarks'] as $field => $label)
         <div class="col-md-6"><label class="form-label">{{ $label }}</label><textarea name="{{ $field }}" class="form-control" rows="3">{{ old($field, $handover->$field) }}</textarea></div>
         @endforeach
     </div></div>
 </div>
 <div class="col-lg-4"><div class="card"><div class="card-body d-grid gap-2"><button class="btn btn-primary"><i class="bi bi-send me-1"></i> Submit Handover</button><a href="{{ route('handovers.index') }}" class="btn btn-light">Cancel</a></div></div>
-<div class="alert alert-info small">Pending work orders, breakdown machines and spare shortages are pre-filled from live data. Edit as needed. The receiving person must acknowledge the handover.</div></div></div></form>
+<div class="alert alert-info small">Pending repair jobs, breakdown machines and spare shortages are pre-filled from live data. Edit as needed. The receiving person must acknowledge the handover.</div></div></div></form>
 @endsection

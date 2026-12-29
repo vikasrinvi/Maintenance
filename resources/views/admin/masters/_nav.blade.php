@@ -5,6 +5,6 @@
     <li class="nav-item"><a class="nav-link {{ is_active_route('admin.shifts.*') }}" href="{{ route('admin.shifts.index') }}">Shifts</a></li>
     <li class="nav-item"><a class="nav-link {{ is_active_route('admin.teams.*') }}" href="{{ route('admin.teams.index') }}">Teams</a></li>
     <li class="nav-item"><a class="nav-link {{ is_active_route('admin.log-types.*') }}" href="{{ route('admin.log-types.index') }}">Log Types</a></li>
-    <li class="nav-item"><a class="nav-link" href="{{ route('vendors.index') }}">Vendors</a></li>
+    <li class="nav-item"><a class="nav-link" href="{{ route('vendors.index') }}">Suppliers</a></li>
     <li class="nav-item"><a class="nav-link" href="{{ route('pm.checklists.index') }}">PM Checklists</a></li>
 </ul>

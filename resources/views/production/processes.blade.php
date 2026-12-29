@@ -1,6 +1,6 @@
 @extends('layouts.app')
-@section('title', 'Department Processes')
-@section('page-title', 'Department Processes')
+@section('title', 'Process times')
+@section('page-title', 'Process times')
 @section('breadcrumb')<li class="breadcrumb-item"><a href="{{ route('production.index') }}">Machine Running Log</a></li><li class="breadcrumb-item active">Processes</li>@endsection
 @section('content')
 <div class="row g-3">

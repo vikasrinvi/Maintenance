@@ -21,8 +21,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 
 /**
- * Home page. People with analytics rights get three short pages (overview, efficiency, maintenance),
- * each compared with the period before. Everyone else gets "My work".
+ * Charts, in three short pages (overview, efficiency, maintenance), each compared with the period before.
  */
 class DashboardController extends Controller
 {
@@ -37,9 +36,6 @@ class DashboardController extends Controller
 
     public function __invoke(Request $request, EfficiencyService $efficiency)
     {
-        if (!$request->user()->hasPermission('pm.dashboard.analytics')) {
-            return $this->personal($request);
-        }
         $request->validate(['from' => 'nullable|date', 'to' => 'nullable|date|after_or_equal:from', 'department_id' => 'nullable|integer']);
 
         $this->efficiency   = $efficiency->remember();
@@ -349,22 +345,5 @@ class DashboardController extends Controller
     {
         $found = $rows->groupBy(fn ($r) => $this->efficiency->period($r->{$date}, $group))->map(fn ($g) => $sum ? round((float) $g->sum($sum), 1) : $g->count());
         return array_map(fn ($k) => $found[$k] ?? 0, array_keys($buckets));
-    }
-
-    /** My requests and the work orders assigned to me. */
-    protected function personal(Request $request)
-    {
-        $user = $request->user();
-        $mine = fn () => MaintenanceRequest::where('requested_by', $user->id);
-
-        return view('dashboard.personal', [
-            'open'     => $mine()->whereNotIn('status', ['closed', 'cancelled', 'rejected'])->count(),
-            'waiting'  => $mine()->where('status', 'sent_back')->count(),
-            'closed'   => $mine()->where('status', 'closed')->count(),
-            'requests' => $mine()->with(['asset', 'workOrder.technician'])->latest('request_date')->limit(8)->get(),
-            'jobs'     => $user->hasPermission('pm.workorders.execute')
-                ? WorkOrder::with('asset')->where('assigned_to', $user->id)->whereNotIn('status', ['closed', 'cancelled'])->orderBy('planned_end')->limit(15)->get()
-                : null,
-        ]);
     }
 }

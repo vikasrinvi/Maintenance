@@ -23,6 +23,7 @@ class DocumentNumberService
         'handover'       => 'HO',
         'amc'            => 'AMC',
         'compliance'     => 'SC',
+        'meeting'        => 'MOM',
     ];
 
     public static function next(string $type): string

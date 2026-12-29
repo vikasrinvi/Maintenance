@@ -12,7 +12,12 @@ use App\Models\Department;
 use App\Models\MaintenanceRequest;
 use App\Models\PmLog;
 use App\Models\PmPlan;
-use App\Models\PurchaseRequest;
+use App\Models\Purchase;
+use App\Models\Register;
+use App\Models\RegisterEntry;
+use App\Models\Tool;
+use App\Models\ToolMove;
+use App\Services\ToolService;
 use App\Models\Spare;
 use App\Models\StockTransaction;
 use App\Models\Vendor;
@@ -69,7 +74,10 @@ class ReportController extends Controller
         'low-stock'                 => ['Low Stock Report', 'Inventory', 'Items at or below reorder level'],
         'consumption-by-machine'    => ['Spare Consumption by Machine', 'Inventory', 'Net spares consumed per asset'],
         'consumption-by-work-order' => ['Spare Consumption by Work Order', 'Inventory', 'Net spares consumed per work order'],
-        'purchase-status'           => ['Purchase Requisition Status', 'Inventory', 'All requisitions'],
+        'purchase-status'           => ['Purchases', 'Inventory', 'What was asked for, quotations, supplier, amount and status'],
+        'missing-tools'             => ['Missing Tools', 'Inventory', 'Tools we have too few of, and the usual reason'],
+        'tool-book'                 => ['Tool Book', 'Inventory', 'Every tool given, returned, lost or broken'],
+        'daily-register'            => ['Daily Registers', 'Compliance', 'AC / AHU, CCTV and other daily registers'],
         'compliance-register'       => ['Statutory Compliance Register', 'Compliance', 'All compliance items'],
         'upcoming-inspection'       => ['Upcoming Inspections', 'Compliance', 'Compliance due within the window'],
         'overdue-inspection'        => ['Overdue Inspections', 'Compliance', 'Compliance past due'],
@@ -659,11 +667,31 @@ class ReportController extends Controller
 
     protected function buildPurchaseStatus(array $f): array
     {
-        $rows = PurchaseRequest::with(['spare', 'requester', 'vendor', 'workOrder'])->whereBetween('created_at', $this->range($f))->orderBy('created_at')->get()->map(fn ($p) => [
-            'pr' => $p->pr_no, 'date' => show_date($p->created_at), 'spare' => $p->spare->code . ' ' . $p->spare->name, 'required' => $p->required_qty, 'available' => $p->available_stock, 'shortage' => $p->shortage_qty,
-            'required_by' => show_date($p->required_by_date), 'wo' => $p->workOrder?->wo_no, 'vendor' => $p->vendor?->name, 'by' => $p->requester->name, 'status' => status_label($p->status),
+        $rows = Purchase::with(['items', 'asker', 'vendor', 'approver'])->withCount('quotes')->whereBetween('created_at', $this->range($f))->orderBy('created_at')->get()->map(fn ($p) => [
+            'no' => $p->purchase_no, 'date' => show_date($p->created_at), 'kind' => Purchase::KINDS[$p->kind] ?? $p->kind, 'title' => $p->title, 'items' => $p->items->map(fn ($i) => ($i->quantity + 0) . ' ' . $i->name)->join(', '),
+            'quotes' => $p->quotes_count, 'vendor' => $p->vendor?->name, 'amount' => $p->amount, 'by' => $p->asker?->name, 'approver' => $p->approver?->name, 'status' => Purchase::STATUSES[$p->status] ?? $p->status,
         ])->all();
-        return ['columns' => ['pr' => 'PR', 'date' => 'Date', 'spare' => 'Spare', 'required' => 'Required', 'available' => 'Available', 'shortage' => 'Shortage', 'required_by' => 'Required By', 'wo' => 'WO', 'vendor' => 'Vendor', 'by' => 'Raised By', 'status' => 'Status'], 'rows' => $rows];
+        return ['columns' => ['no' => 'No', 'date' => 'Date', 'kind' => 'Kind', 'title' => 'What', 'items' => 'Items', 'quotes' => 'Quotations', 'vendor' => 'Supplier', 'amount' => 'Amount', 'by' => 'Asked By', 'approver' => 'Approved By', 'status' => 'Status'], 'rows' => $rows];
+    }
+
+    protected function buildMissingTools(array $f): array
+    {
+        $rows = app(ToolService::class)->short()->map(fn ($t) => ['tool' => $t->label, 'kind' => Tool::KINDS[$t->kind] ?? $t->kind, 'needed' => $t->needed_qty, 'owned' => $t->owned_qty, 'short' => $t->short, 'why' => $t->why, 'cost' => $t->unit_cost ? $t->unit_cost * $t->short : null])->all();
+        return ['columns' => ['tool' => 'Tool', 'kind' => 'Kind', 'needed' => 'Needed', 'owned' => 'We Have', 'short' => 'Missing', 'why' => 'Usual Reason', 'cost' => 'About'], 'rows' => $rows];
+    }
+
+    protected function buildToolBook(array $f): array
+    {
+        $rows = ToolMove::with(['tool', 'department', 'user'])->whereBetween('created_at', $this->range($f))->orderBy('id')->get()->map(fn ($m) => ['date' => show_datetime($m->created_at), 'tool' => $m->tool->label, 'what' => ToolMove::TYPES[$m->type] ?? $m->type, 'qty' => $m->quantity,
+            'person' => $m->person, 'department' => $m->department?->name, 'reason' => $m->reason ? (ToolMove::REASONS[$m->reason] ?? $m->reason) : null, 'by' => $m->user?->name])->all();
+        return ['columns' => ['date' => 'Date', 'tool' => 'Tool', 'what' => 'What', 'qty' => 'Quantity', 'person' => 'Person', 'department' => 'Department', 'reason' => 'Reason', 'by' => 'Entered By'], 'rows' => $rows];
+    }
+
+    protected function buildDailyRegister(array $f): array
+    {
+        $rows = RegisterEntry::with(['point.register', 'user'])->whereBetween('entry_date', [$f['from'], $f['to']])->orderBy('entry_date')->orderBy('point_id')->get()->map(fn ($e) => ['date' => show_date($e->entry_date), 'register' => $e->point->register->name, 'point' => $e->point->name, 'place' => $e->point->place,
+            'status' => Register::STATUSES[$e->status] ?? $e->status, 'readings' => collect($e->point->register->fields ?? [])->filter(fn ($x) => isset($e->readings[$x['key']]))->map(fn ($x) => $x['label'] . ' ' . $e->readings[$x['key']] . ' ' . ($x['unit'] ?? ''))->join(', '), 'note' => $e->note, 'by' => $e->user?->name])->all();
+        return ['columns' => ['date' => 'Date', 'register' => 'Register', 'point' => 'Name', 'place' => 'Place', 'status' => 'Status', 'readings' => 'Readings', 'note' => 'Note', 'by' => 'Filled By'], 'rows' => $rows];
     }
 
     // ================================================================ Compliance

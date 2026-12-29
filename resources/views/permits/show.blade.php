@@ -21,7 +21,7 @@
         <div class="card"><div class="card-header">Permit Details</div><div class="card-body">
             <dl class="detail-list">
                 <dt>Machine</dt><dd>@include('partials.asset-link', ['record' => $permit])</dd>
-                <dt>Work Order</dt><dd>@if($permit->workOrder)<a href="{{ route('work-orders.show', $permit->workOrder) }}">{{ $permit->workOrder->wo_no }}</a> {!! status_badge($permit->workOrder->status) !!}@else - @endif</dd>
+                <dt>Repair job</dt><dd>@if($permit->workOrder)<a href="{{ route('work-orders.show', $permit->workOrder) }}">{{ $permit->workOrder->wo_no }}</a> {!! status_badge($permit->workOrder->status) !!}@else - @endif</dd>
                 <dt>Location</dt><dd>{{ $permit->work_location ?? '-' }}</dd>
                 <dt>Validity</dt><dd>{{ show_datetime($permit->valid_from) }} → {{ show_datetime($permit->valid_until) }}</dd>
                 <dt>Issued By</dt><dd>{{ $permit->issuer->name }} · {{ show_datetime($permit->created_at) }}</dd>

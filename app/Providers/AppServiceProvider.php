@@ -28,8 +28,9 @@ class AppServiceProvider extends ServiceProvider
          * order routes are declared in routes/web.php.
          */
         foreach (['asset', 'maintenanceRequest', 'workOrder', 'task', 'plan', 'schedule', 'log', 'checklist', 'permit', 'loto',
-                  'spare', 'purchaseRequest', 'dailyLog', 'handover', 'amc', 'visit', 'vendor', 'compliance', 'calibration',
-                  'user', 'role', 'plant', 'department', 'category', 'shift', 'team', 'log_type', 'notification', 'attachment', 'bom', 'run', 'process', 'entity', 'customReport'] as $param) {
+                  'spare', 'dailyLog', 'handover', 'amc', 'visit', 'vendor', 'compliance', 'calibration',
+                  'user', 'role', 'plant', 'department', 'category', 'shift', 'team', 'log_type', 'notification', 'attachment', 'bom', 'run', 'process', 'entity', 'customReport',
+                  'tool', 'move', 'purchase', 'quote', 'point', 'meeting', 'action'] as $param) {
             Route::pattern($param, '[0-9]+');
         }
 

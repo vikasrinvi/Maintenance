@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', 'Complete PM')
 @section('page-title', 'Complete Preventive Maintenance')
-@section('breadcrumb')<li class="breadcrumb-item"><a href="{{ route('pm.schedules.index') }}">PM Schedules</a></li><li class="breadcrumb-item active">Complete</li>@endsection
+@section('breadcrumb')<li class="breadcrumb-item"><a href="{{ route('pm.schedules.index') }}">Service due</a></li><li class="breadcrumb-item active">Complete</li>@endsection
 
 @section('content')
 @php $plan = $schedule->plan; @endphp

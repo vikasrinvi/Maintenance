@@ -109,12 +109,12 @@ class User extends Authenticatable
     }
 
     /** Highest amount this user may approve. NULL = no limit, 0 = cannot approve. */
-    public function approvalLimit(): ?float
+    public function approvalLimit(string $permission = 'pm.requests.approve'): ?float
     {
         if ($this->isSuperAdmin()) {
             return null;
         }
-        $roles = $this->roles()->whereHas('permissions', fn ($q) => $q->where('name', 'pm.requests.approve'))->get();
+        $roles = $this->roles()->whereHas('permissions', fn ($q) => $q->where('name', $permission))->get();
         if ($roles->contains(fn ($r) => $r->approval_limit === null)) {
             return null;
         }

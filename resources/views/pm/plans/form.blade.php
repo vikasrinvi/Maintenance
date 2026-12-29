@@ -9,7 +9,7 @@
     <div class="row">
         <div class="col-lg-8">
             <div class="card"><div class="card-header">Plan</div><div class="card-body row g-3">
-                <div class="col-md-6"><label class="form-label required">Asset</label><select name="asset_id" class="form-select" required><option value="">Select…</option>@foreach($assets as $a)<option value="{{ $a->id }}" @selected(old('asset_id', $plan->asset_id) == $a->id)>{{ $a->asset_code }} - {{ $a->name }} ({{ $a->current_running_hours + 0 }} h)</option>@endforeach</select></div>
+                <div class="col-md-6"><label class="form-label required">Machine</label><select name="asset_id" class="form-select" required><option value="">Select…</option>@foreach($assets as $a)<option value="{{ $a->id }}" @selected(old('asset_id', $plan->asset_id) == $a->id)>{{ $a->asset_code }} - {{ $a->name }} ({{ $a->current_running_hours + 0 }} h)</option>@endforeach</select></div>
                 <div class="col-md-6"><label class="form-label">Component (optional)</label><select name="component_id" class="form-select"><option value="">Whole machine</option>@foreach($assets as $a)@if($a->parent_id)<option value="{{ $a->id }}" @selected(old('component_id', $plan->component_id) == $a->id)>{{ $a->asset_code }} - {{ $a->name }}</option>@endif @endforeach</select></div>
                 <div class="col-md-8"><label class="form-label required">Plan Name</label><input name="name" class="form-control" value="{{ old('name', $plan->name) }}" required placeholder="e.g. Compressor 500 hr service"></div>
                 <div class="col-md-4"><label class="form-label">Maintenance Category</label><select name="category_id" class="form-select"><option value="">-</option>@foreach($categories as $c)<option value="{{ $c->id }}" @selected(old('category_id', $plan->category_id) == $c->id)>{{ $c->name }}</option>@endforeach</select></div>
@@ -44,7 +44,7 @@
             </div></div>
         </div>
         <div class="col-lg-4"><div class="card"><div class="card-body d-grid gap-2"><button class="btn btn-primary"><i class="bi bi-save me-1"></i> {{ $plan->exists ? 'Update Plan' : 'Create Plan' }}</button><a href="{{ route('pm.plans.index') }}" class="btn btn-light">Cancel</a></div></div>
-        <div class="alert alert-info small">After every completed PM the system recalculates the next due date (completed date + interval) and next due hours (hours at completion + interval). The scheduler command <code>pm:run-schedulers</code> generates work orders automatically when a plan becomes due.</div></div>
+        <div class="alert alert-info small">After every completed PM the system recalculates the next due date (completed date + interval) and next due hours (hours at completion + interval). The scheduler command <code>pm:run-schedulers</code> generates repair jobs automatically when a plan becomes due.</div></div>
     </div>
 </form>
 @endsection

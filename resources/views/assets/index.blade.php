@@ -1,10 +1,10 @@
 @extends('layouts.app')
-@section('title', 'Assets')
-@section('page-title', 'Asset Registry')
-@section('breadcrumb')<li class="breadcrumb-item active">Assets</li>@endsection
+@section('title', 'Machines')
+@section('page-title', 'Machine list')
+@section('breadcrumb')<li class="breadcrumb-item active">Machines</li>@endsection
 @section('page-actions')
 <a href="{{ route('assets.tree') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-diagram-3 me-1"></i> Hierarchy</a>
-@can('pm.assets.create')<a href="{{ route('assets.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> New Asset</a>@endcan
+@can('pm.assets.create')<a href="{{ route('assets.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> New Machine</a>@endcan
 @endsection
 
 @section('content')
@@ -36,7 +36,7 @@
 <div class="card">
     <div class="table-responsive">
         <table class="table table-hover mb-0">
-            <thead><tr><th>Code</th><th>Asset</th><th>Category</th><th>Department</th><th>Parent</th><th>Criticality</th><th>Status</th><th class="text-end">Run Hrs</th><th></th></tr></thead>
+            <thead><tr><th>Code</th><th>Machine</th><th>Category</th><th>Department</th><th>Parent</th><th>Criticality</th><th>Status</th><th class="text-end">Run Hrs</th><th></th></tr></thead>
             <tbody>
             @forelse($assets as $asset)
             <tr class="row-{{ $asset->criticality }}">

@@ -1,8 +1,8 @@
 @extends('layouts.app')
-@section('title', 'Work Orders')
-@section('page-title', 'Work Orders')
-@section('breadcrumb')<li class="breadcrumb-item active">Work Orders</li>@endsection
-@section('page-actions')@can('pm.workorders.create')<a href="{{ route('work-orders.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> Manual Work Order</a>@endcan @endsection
+@section('title', 'Repair jobs')
+@section('page-title', 'Repair jobs')
+@section('breadcrumb')<li class="breadcrumb-item active">Repair jobs</li>@endsection
+@section('page-actions')@can('pm.workorders.create')<a href="{{ route('work-orders.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> Manual Repair job</a>@endcan @endsection
 
 @section('content')
 <form class="filter-bar row g-2 align-items-end" method="GET">
@@ -23,7 +23,7 @@
 <div class="card">
     <div class="table-responsive">
         <table class="table table-hover mb-0">
-            <thead><tr><th>WO No.</th><th>Asset</th><th>Type</th><th>Priority</th><th>Technician</th><th>Planned</th><th>Status</th><th class="text-end">Cost</th><th></th></tr></thead>
+            <thead><tr><th>WO No.</th><th>Machine</th><th>Type</th><th>Priority</th><th>Technician</th><th>Planned</th><th>Status</th><th class="text-end">Cost</th><th></th></tr></thead>
             <tbody>
             @forelse($workOrders as $w)
             <tr class="row-{{ $w->priority }}">
@@ -38,11 +38,11 @@
                 <td><a href="{{ route('work-orders.show', $w) }}" class="btn btn-sm btn-light"><i class="bi bi-eye"></i></a></td>
             </tr>
             @empty
-            <tr><td colspan="9">@include('partials.empty', ['message' => 'No work orders found.'])</td></tr>
+            <tr><td colspan="9">@include('partials.empty', ['message' => 'No repair jobs found.'])</td></tr>
             @endforelse
             </tbody>
         </table>
     </div>
-    @if($workOrders->hasPages())<div class="card-footer d-flex justify-content-between align-items-center"><small class="text-muted">{{ $workOrders->total() }} work orders</small>{{ $workOrders->links() }}</div>@endif
+    @if($workOrders->hasPages())<div class="card-footer d-flex justify-content-between align-items-center"><small class="text-muted">{{ $workOrders->total() }} repair jobs</small>{{ $workOrders->links() }}</div>@endif
 </div>
 @endsection

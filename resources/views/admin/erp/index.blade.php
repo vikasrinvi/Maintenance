@@ -25,7 +25,7 @@
         @if(\App\Services\Demo\ShowcaseService::active())
         <p>Sample work is loaded. Remove it before you start real work.</p>
         <p class="small text-muted">This also removes requests, runs and stock typed in since. Machines, departments, users and settings stay.</p>
-        <form method="POST" action="{{ route('admin.erp.demo.clear') }}" data-confirm="Remove all requests, work orders, runs, service plans and stock? This cannot be undone.">@csrf @method('DELETE')<button class="btn btn-danger">Remove demo data</button></form>
+        <form method="POST" action="{{ route('admin.erp.demo.clear') }}" data-confirm="Remove all requests, repair jobs, runs, service plans and stock? This cannot be undone.">@csrf @method('DELETE')<button class="btn btn-danger">Remove demo data</button></form>
         @else
         <p>Fill the app with seven months of sample work on your own machines, to see the dashboard and reports. It takes about a minute.</p>
         <form method="POST" action="{{ route('admin.erp.demo') }}">@csrf<button class="btn btn-light border">Load demo data</button></form>

@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\PurchaseRequest;
 use App\Models\Spare;
 use App\Models\StockTransaction;
 use Illuminate\Support\Facades\DB;
@@ -99,34 +98,5 @@ class StockLedgerService
         foreach ($spares as $item) {
             $item->update(['current_stock' => $this->balanceFromLedger($item->id)]);
         }
-    }
-
-    /** Raise a purchase requisition for the shortage. */
-    public function raisePurchaseRequest(array $data): PurchaseRequest
-    {
-        $spare = Spare::findOrFail($data['spare_id']);
-        $available = $this->balanceFromLedger($spare->id);
-        $required  = (float) $data['required_qty'];
-
-        $pr = PurchaseRequest::create([
-            'pr_no'            => DocumentNumberService::next('purchase'),
-            'spare_id'         => $spare->id,
-            'request_id'       => $data['request_id'] ?? null,
-            'work_order_id'    => $data['work_order_id'] ?? null,
-            'required_qty'     => $required,
-            'available_stock'  => $available,
-            'shortage_qty'     => max(0, $required - $available),
-            'required_by_date' => $data['required_by_date'] ?? null,
-            'vendor_id'        => $data['vendor_id'] ?? $spare->preferred_vendor_id,
-            'status'           => 'pending',
-            'requested_by'     => auth()->id(),
-            'remarks'          => $data['remarks'] ?? null,
-        ]);
-        $pr->logHistory('created', 'Purchase requisition raised', null, 'pending');
-
-        NotificationService::notifyPermission('pm.purchase.manage', 'purchase_pending',
-            'Purchase requisition ' . $pr->pr_no . ' pending', $spare->name . ' x ' . $required, route('purchase-requests.show', $pr));
-
-        return $pr;
     }
 }

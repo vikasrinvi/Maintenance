@@ -1,7 +1,6 @@
-@can('pm.requests.create')<a href="{{ route('requests.create') }}" class="btn btn-success btn-sm d-none d-md-inline-flex align-items-center"><i class="bi bi-plus-lg me-1"></i>New request</a>@endcan
         {{-- Notifications --}}
         <div class="dropdown">
-            <button class="btn bar-btn position-relative" data-bs-toggle="dropdown" aria-expanded="false" title="Notifications">
+            <button class="head-btn position-relative" data-bs-toggle="dropdown" aria-expanded="false" title="Notifications">
                 <i class="bi bi-bell"></i>
                 @if($unreadCount > 0)
                 <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">{{ $unreadCount > 99 ? '99+' : $unreadCount }}</span>
@@ -35,7 +34,7 @@
 
         {{-- User --}}
         <div class="dropdown">
-            <button class="btn bar-btn d-flex align-items-center gap-2" data-bs-toggle="dropdown">
+            <button class="head-btn d-flex align-items-center gap-2" data-bs-toggle="dropdown">
                 @if(auth()->user()->avatar)
                 <img src="{{ asset('storage/' . auth()->user()->avatar) }}" class="avatar" alt="">
                 @else

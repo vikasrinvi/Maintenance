@@ -203,9 +203,9 @@ class MaintenanceRequest extends Model
         return $this->hasMany(WorkOrder::class, 'request_id');
     }
 
-    public function purchaseRequests(): HasMany
+    public function purchases(): HasMany
     {
-        return $this->hasMany(PurchaseRequest::class, 'request_id');
+        return $this->hasMany(Purchase::class, 'request_id');
     }
 
     // ---------------------------------------------------------------- Helpers

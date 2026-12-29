@@ -9,6 +9,7 @@ use App\Models\Vendor;
 use App\Models\VendorService;
 use App\Services\AttachmentService;
 use App\Services\DocumentNumberService;
+use App\Services\PurchaseService;
 use Illuminate\Http\Request;
 
 class AmcController extends Controller
@@ -52,7 +53,7 @@ class AmcController extends Controller
 
     public function show(AmcContract $amc)
     {
-        $amc->load(['vendor', 'assets', 'visits', 'services.workOrder', 'attachments.uploader', 'history.user']);
+        $amc->load(['vendor', 'assets', 'visits', 'services.workOrder', 'meetings.actions', 'attachments.uploader', 'history.user']);
         return view('amc.show', compact('amc'));
     }
 
@@ -135,8 +136,10 @@ class AmcController extends Controller
 
     protected function validated(Request $request): array
     {
-        return $request->validate([
-            'vendor_id'             => 'required|exists:pm_vendors,id',
+        $data = $request->validate([
+            'vendor_id'             => 'nullable|required_without:new_vendor|exists:pm_vendors,id',
+            'new_vendor'            => 'nullable|string|max:150',
+            'new_vendor_phone'      => 'nullable|string|max:30',
             'name'                  => 'required|string|max:150',
             'start_date'            => 'required|date',
             'end_date'              => 'required|date|after:start_date',
@@ -154,7 +157,9 @@ class AmcController extends Controller
             'asset_ids'             => 'nullable|array',
             'asset_ids.*'           => 'exists:pm_assets,id',
             'attachments.*'         => 'nullable|' . AttachmentService::rule(),
-        ]);
+        ], ['vendor_id.required_without' => 'Please choose the supplier, or write a new one.']);
+        $data['vendor_id'] = PurchaseService::vendorFrom($data);
+        return array_diff_key($data, array_flip(['new_vendor', 'new_vendor_phone', 'attachments']));
     }
 
     protected function formData(): array

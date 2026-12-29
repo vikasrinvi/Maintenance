@@ -30,11 +30,11 @@ class ShowcaseTest extends TestCase
         $department = Department::where('code', 'PROD')->value('id');
         foreach (['overview', 'efficiency', 'maintenance', 'nonsense'] as $view) {
             foreach (['period=30d', 'period=3m', 'period=12m', 'from=2026-01-01&to=2026-01-05', "period=6m&department_id={$department}"] as $query) {
-                $this->as('manager')->get("/?view={$view}&{$query}")->assertOk()->assertDontSee(['@if', '@else', '@endif', '@can', '@foreach'], false);
+                $this->as('manager')->get("/analytics?view={$view}&{$query}")->assertOk()->assertDontSee(['@if', '@else', '@endif', '@can', '@foreach'], false);
             }
-            $this->as('depthead')->get("/?view={$view}")->assertOk()->assertViewHas('departmentId', $department);
+            $this->as('depthead')->get("/analytics?view={$view}")->assertOk()->assertViewHas('departmentId', $department);
         }
-        $this->as('manager')->get('/?from=2026-05-01&to=2026-04-01')->assertSessionHasErrors('to');
+        $this->as('manager')->get('/analytics?from=2026-05-01&to=2026-04-01')->assertSessionHasErrors('to');
     }
 
     public function test_numbers_are_compared_with_the_period_before(): void
@@ -44,7 +44,7 @@ class ShowcaseTest extends TestCase
         foreach ([[2, 200], [40, 100]] as [$ago, $output]) {
             CapacityLog::create(['asset_id' => $asset->id, 'log_date' => today()->subDays($ago)->toDateString(), 'hours_run' => 8, 'output_quantity' => $output, 'rated_capacity' => 200, 'capacity_hours' => 8, 'unit' => 'kg']);
         }
-        $page = $this->as('manager')->get('/?period=30d')->assertOk()->assertSee('went up 50 points to 100%');
+        $page = $this->as('manager')->get('/analytics?period=30d')->assertOk()->assertSee('went up 50 points to 100%');
         $this->assertEquals([100, 0, 50, 4], [$page->viewData('now')['efficiency'], $page->viewData('now')['lost'], $page->viewData('old')['efficiency'], $page->viewData('old')['lost']]);
     }
 
@@ -77,9 +77,9 @@ class ShowcaseTest extends TestCase
         $this->assertSame(0, CapacityLog::where('stopped_at', '>', now())->count());
         $this->assertGreaterThan(50, MaintenanceRequest::where('status', 'closed')->count());
         foreach (['overview', 'efficiency', 'maintenance'] as $view) {
-            $this->as('admin')->get('/?view=' . $view)->assertOk()->assertSee('Demo data.');
+            $this->as('admin')->get('/analytics?view=' . $view)->assertOk()->assertSee('Demo data.');
         }
-        foreach (['/production', '/requests', '/work-orders', '/pm/calendar', '/spares', '/reports/efficiency-comparison'] as $page) {
+        foreach (['/production', '/requests', '/work-orders', '/pm/calendar', '/spares', '/reports/efficiency-comparison', '/', '/tools', '/tools/missing', '/purchases?show=all', '/meetings', '/registers', '/registers/ac', '/registers/cctv/month', '/machine-needs', '/reports/missing-tools'] as $page) {
             $this->as('admin')->get($page)->assertOk();
         }
 

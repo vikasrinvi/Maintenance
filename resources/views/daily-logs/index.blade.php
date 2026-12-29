@@ -1,6 +1,6 @@
 @extends('layouts.app')
 @section('title', 'Daily Plant Logs')
-@section('page-title', 'Daily Plant Logs & Utilities')
+@section('page-title', 'Meter, coal and water')
 @section('breadcrumb')<li class="breadcrumb-item active">Daily Logs</li>@endsection
 @section('page-actions')
 @can('pm.logs.manage')

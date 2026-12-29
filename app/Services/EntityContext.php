@@ -16,6 +16,7 @@ use Illuminate\Support\Collection;
 class EntityContext
 {
     protected ?int $selected = null;
+    protected ?int $preferred = null;
 
     /** @return array<int>|null */
     public function allowed(): ?array
@@ -31,6 +32,12 @@ class EntityContext
     public function select(?int $id): void
     {
         $this->selected = $id && $this->options()->contains('id', $id) ? $id : null;
+    }
+
+    /** Company picked in the top bar, while a form is being saved: only a default for new records. */
+    public function prefer(?int $id): void
+    {
+        $this->preferred = $id && $this->options()->contains('id', $id) ? $id : null;
     }
 
     public function selected(): ?int
@@ -49,7 +56,7 @@ class EntityContext
     public function default(): ?int
     {
         $options = $this->options();
-        return $this->selected ?? ($options->count() === 1 ? $options->first()->id : null);
+        return $this->selected ?? $this->preferred ?? ($options->count() === 1 ? $options->first()->id : null);
     }
 
     public function label(): string

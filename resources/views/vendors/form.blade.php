@@ -1,12 +1,11 @@
 @extends('layouts.app')
-@section('title', $vendor->exists ? 'Edit Vendor' : 'New Vendor')
-@section('page-title', $vendor->exists ? 'Edit ' . $vendor->name : 'New Vendor')
-@section('breadcrumb')<li class="breadcrumb-item"><a href="{{ route('vendors.index') }}">Vendors</a></li><li class="breadcrumb-item active">{{ $vendor->exists ? 'Edit' : 'New' }}</li>@endsection
+@section('title', $vendor->exists ? 'Edit Supplier' : 'New Supplier')
+@section('page-title', $vendor->exists ? 'Edit ' . $vendor->name : 'New Supplier')
+@section('breadcrumb')<li class="breadcrumb-item"><a href="{{ route('vendors.index') }}">Suppliers</a></li><li class="breadcrumb-item active">{{ $vendor->exists ? 'Edit' : 'New' }}</li>@endsection
 @section('content')
 <form method="POST" action="{{ $vendor->exists ? route('vendors.update', $vendor) : route('vendors.store') }}"><div class="row"><div class="col-lg-7"><div class="card"><div class="card-body row g-3">
     @csrf @if($vendor->exists) @method('PUT') @endif
-    <div class="col-md-4"><label class="form-label required">Code</label><input name="code" class="form-control" value="{{ old('code', $vendor->code) }}" required></div>
-    <div class="col-md-8"><label class="form-label required">Name</label><input name="name" class="form-control" value="{{ old('name', $vendor->name) }}" required></div>
+    <div class="col-md-12"><label class="form-label required">Name</label><input name="name" class="form-control" value="{{ old('name', $vendor->name) }}" required></div>
     <div class="col-md-4"><label class="form-label">Contact Person</label><input name="contact_person" class="form-control" value="{{ old('contact_person', $vendor->contact_person) }}"></div>
     <div class="col-md-4"><label class="form-label">Phone</label><input name="phone" class="form-control" value="{{ old('phone', $vendor->phone) }}"></div>
     <div class="col-md-4"><label class="form-label">Email</label><input type="email" name="email" class="form-control" value="{{ old('email', $vendor->email) }}"></div>

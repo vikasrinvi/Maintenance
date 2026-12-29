@@ -1,5 +1,6 @@
 @extends('layouts.app')
 @section('title', 'Maintenance')
+@section('page-title', 'Charts')
 @section('content')
 @include('dashboard._bar')
 <div class="now-strip">@foreach($cards as [$label, $n, $permission, $url])@can($permission)<a href="{{ $url }}" class="{{ $n ? '' : 'zero' }}"><strong>{{ $n }}</strong>{{ $label }}</a>@endcan @endforeach</div>

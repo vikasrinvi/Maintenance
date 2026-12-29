@@ -1,10 +1,10 @@
 @extends('layouts.app')
 @section('title', 'PM Plans')
-@section('page-title', 'Preventive Maintenance Plans')
+@section('page-title', 'Service plans')
 @section('breadcrumb')<li class="breadcrumb-item active">PM Plans</li>@endsection
 @section('page-actions')
 @can('pm.pm.manage')
-<form method="POST" action="{{ route('pm.run-scheduler') }}">@csrf<button class="btn btn-outline-secondary btn-sm" title="Generate work orders for all due plans"><i class="bi bi-arrow-repeat me-1"></i> Run Due Check</button></form>
+<form method="POST" action="{{ route('pm.run-scheduler') }}">@csrf<button class="btn btn-outline-secondary btn-sm" title="Generate repair jobs for all due plans"><i class="bi bi-arrow-repeat me-1"></i> Run Due Check</button></form>
 <a href="{{ route('pm.plans.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> New Plan</a>
 @endcan
 @endsection
@@ -12,13 +12,13 @@
 @section('content')
 <form class="filter-bar row g-2 align-items-end" method="GET">
     <div class="col-md-3"><input name="q" value="{{ request('q') }}" class="form-control" placeholder="Plan name / number"></div>
-    <div class="col-md-3"><select name="asset_id" class="form-select" data-autosubmit><option value="">All assets</option>@foreach($assets as $a)<option value="{{ $a->id }}" @selected(request('asset_id') == $a->id)>{{ $a->asset_code }} - {{ $a->name }}</option>@endforeach</select></div>
+    <div class="col-md-3"><select name="asset_id" class="form-select" data-autosubmit><option value="">All machines</option>@foreach($assets as $a)<option value="{{ $a->id }}" @selected(request('asset_id') == $a->id)>{{ $a->asset_code }} - {{ $a->name }}</option>@endforeach</select></div>
     <div class="col-md-2"><select name="trigger_type" class="form-select" data-autosubmit><option value="">All triggers</option>@foreach(\App\Models\PmPlan::TRIGGERS as $k => $v)<option value="{{ $k }}" @selected(request('trigger_type') == $k)>{{ $v }}</option>@endforeach</select></div>
     <div class="col-md-2"><select name="due" class="form-select" data-autosubmit><option value="">All</option><option value="overdue" @selected(request('due') == 'overdue')>Overdue</option><option value="upcoming" @selected(request('due') == 'upcoming')>Due in 7 days</option></select></div>
     <div class="col-md-2 d-flex gap-1"><button class="btn btn-primary"><i class="bi bi-search"></i></button><a href="{{ route('pm.plans.index') }}" class="btn btn-light"><i class="bi bi-x"></i></a></div>
 </form>
 <div class="card"><div class="table-responsive"><table class="table table-hover mb-0">
-    <thead><tr><th>Plan</th><th>Asset</th><th>Trigger</th><th>Interval</th><th>Last Done</th><th>Next Due</th><th>Technician</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>Plan</th><th>Machine</th><th>Trigger</th><th>Interval</th><th>Last Done</th><th>Next Due</th><th>Technician</th><th>Status</th><th></th></tr></thead>
     <tbody>
     @forelse($plans as $p)
     <tr>

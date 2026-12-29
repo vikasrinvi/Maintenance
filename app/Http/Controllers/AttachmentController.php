@@ -57,6 +57,8 @@ class AttachmentController extends Controller
             'SafetyPermit'                                        => 'pm.safety.approve',
             'DailyLog'                                            => 'pm.logs.manage',
             'AmcContract'                                         => 'pm.amc.manage',
+            'Purchase', 'PurchaseQuote'                           => 'pm.purchase.manage',
+            'Meeting'                                             => 'pm.meetings.manage',
             'Compliance', 'ComplianceRecord', 'Calibration', 'CalibrationRecord' => 'pm.compliance.manage',
             default                                               => 'pm.settings.manage',
         };

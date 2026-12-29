@@ -1,10 +1,10 @@
 @extends('layouts.app')
-@section('title', 'Manual Work Order')
-@section('page-title', 'Create Manual Work Order')
-@section('breadcrumb')<li class="breadcrumb-item"><a href="{{ route('work-orders.index') }}">Work Orders</a></li><li class="breadcrumb-item active">New</li>@endsection
+@section('title', 'Manual Repair job')
+@section('page-title', 'Create Manual Repair job')
+@section('breadcrumb')<li class="breadcrumb-item"><a href="{{ route('work-orders.index') }}">Repair jobs</a></li><li class="breadcrumb-item active">New</li>@endsection
 
 @section('content')
-<div class="alert alert-warning small"><i class="bi bi-info-circle me-1"></i> Manual work orders skip the request approval sequence. Use them for small planned jobs only. Breakdowns and cost-bearing work should go through a <a href="{{ route('requests.create') }}">maintenance request</a>.</div>
+<div class="alert alert-warning small"><i class="bi bi-info-circle me-1"></i> Manual repair jobs skip the request approval sequence. Use them for small planned jobs only. Breakdowns and cost-bearing work should go through a <a href="{{ route('requests.create') }}">maintenance request</a>.</div>
 <form method="POST" action="{{ route('work-orders.store') }}">
     @csrf
     <div class="row">
@@ -28,7 +28,7 @@
                 <div class="col-12"><label class="form-label">Remarks</label><input name="remarks" class="form-control" value="{{ old('remarks') }}"></div>
             </div></div>
         </div>
-        <div class="col-lg-4"><div class="card"><div class="card-body d-grid gap-2"><button class="btn btn-primary"><i class="bi bi-save me-1"></i> Create Work Order</button><a href="{{ route('work-orders.index') }}" class="btn btn-light">Cancel</a></div></div></div>
+        <div class="col-lg-4"><div class="card"><div class="card-body d-grid gap-2"><button class="btn btn-primary"><i class="bi bi-save me-1"></i> Create Repair job</button><a href="{{ route('work-orders.index') }}" class="btn btn-light">Cancel</a></div></div></div>
     </div>
 </form>
 @endsection

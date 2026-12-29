@@ -12,7 +12,7 @@
 @section('content')
 <div class="row g-3"><div class="col-xl-8">
     <div class="card"><div class="card-body"><dl class="detail-list">
-        <dt>Asset / Department</dt><dd>{{ $calibration->asset?->name ?? '-' }} / {{ $calibration->department?->name ?? '-' }}</dd>
+        <dt>Machine / Department</dt><dd>{{ $calibration->asset?->name ?? '-' }} / {{ $calibration->department?->name ?? '-' }}</dd>
         <dt>Serial Number</dt><dd>{{ $calibration->serial_number ?? '-' }}</dd>
         <dt>Agency</dt><dd>{{ $calibration->agency ?? '-' }}</dd>
         <dt>Frequency</dt><dd>{{ $calibration->frequency_days }} days</dd>

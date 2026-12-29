@@ -61,7 +61,8 @@ class MaintenanceRequestController extends Controller
     public function create(Request $request)
     {
         return view('requests.form', [
-            'maintenanceRequest' => new MaintenanceRequest(['subject_type' => isset(MaintenanceRequest::SUBJECTS[$request->subject_type]) ? $request->subject_type : 'machine', 'asset_id' => $request->asset_id, 'priority' => 'medium', 'request_type' => 'breakdown']),
+            'maintenanceRequest' => new MaintenanceRequest(['subject_type' => isset(MaintenanceRequest::SUBJECTS[$request->subject_type]) ? $request->subject_type : 'machine', 'asset_id' => $request->asset_id,
+                'subject' => str((string) $request->query('subject'))->limit(150, ''), 'location' => str((string) $request->query('location'))->limit(150, ''), 'problem_description' => $request->query('problem'), 'entity_id' => $request->query('entity_id'), 'priority' => 'medium', 'request_type' => 'breakdown']),
         ] + $this->formData());
     }
 
@@ -78,7 +79,7 @@ class MaintenanceRequestController extends Controller
 
         $maintenanceRequest->load(['asset', 'component', 'department', 'requester', 'shift', 'problemCategory', 'emergencyApprover',
             'inspections.inspector', 'inspections.attachments', 'assessments.assessor', 'assessments.vendor', 'assessments.spares.spare', 'assessments.attachments',
-            'approvals.approver', 'workOrders.technician', 'attachments.uploader', 'history.user', 'purchaseRequests.spare']);
+            'approvals.approver', 'workOrders.technician', 'attachments.uploader', 'history.user', 'purchases']);
 
         return view('requests.show', [
             'r'       => $maintenanceRequest,

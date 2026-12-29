@@ -128,9 +128,9 @@ class WorkOrder extends Model
         return $this->hasOne(PmLog::class);
     }
 
-    public function purchaseRequests(): HasMany
+    public function purchases(): HasMany
     {
-        return $this->hasMany(PurchaseRequest::class);
+        return $this->hasMany(Purchase::class);
     }
 
     public function vendorServices(): HasMany

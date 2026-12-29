@@ -3,7 +3,7 @@
 @section('page-title'){{ $spare->code }} – {{ $spare->name }} {!! $spare->isLowStock() ? status_badge('warning', 'Low Stock') : '' !!} {!! $spare->is_active ? '' : status_badge('inactive') !!}@endsection
 @section('breadcrumb')<li class="breadcrumb-item"><a href="{{ route('spares.index') }}">Spares</a></li><li class="breadcrumb-item active">{{ $spare->code }}</li>@endsection
 @section('page-actions')
-@can('pm.purchase.manage')<a href="{{ route('purchase-requests.create', ['spare_id' => $spare->id]) }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-cart-plus me-1"></i> Raise Purchase Requisition</a>@endcan
+@can('pm.purchase.manage')<a href="{{ route('purchases.create', ['spare_id' => $spare->id]) }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-cart-plus me-1"></i> Ask to buy</a>@endcan
 @can('pm.stock.manage')<a href="{{ route('spares.edit', $spare) }}" class="btn btn-primary btn-sm"><i class="bi bi-pencil me-1"></i> Edit</a>@endcan
 @endsection
 @section('content')
@@ -18,13 +18,13 @@
                     <div><div class="stat-label">Min Stock</div><div class="stat-value">{{ $spare->min_stock + 0 }}</div></div>
                     <div><div class="stat-label">Stock Value</div><div class="stat-value">{{ money($spare->current_stock * $spare->unit_cost) }}</div></div>
                 </div>
-                <dl class="detail-list"><dt>Category</dt><dd>{{ $spare->category?->name ?? '-' }}</dd><dt>Unit Cost</dt><dd>{{ money($spare->unit_cost) }}</dd><dt>Location</dt><dd>{{ $spare->store_location ?? '-' }}</dd><dt>Preferred Vendor</dt><dd>{{ $spare->preferredVendor?->name ?? '-' }}</dd></dl>
+                <dl class="detail-list"><dt>Category</dt><dd>{{ $spare->category?->name ?? '-' }}</dd><dt>Unit Cost</dt><dd>{{ money($spare->unit_cost) }}</dd><dt>Location</dt><dd>{{ $spare->store_location ?? '-' }}</dd><dt>Preferred Supplier</dt><dd>{{ $spare->preferredVendor?->name ?? '-' }}</dd></dl>
                 @if($spare->description)<p class="small mb-0">{{ $spare->description }}</p>@endif
             </div>
         </div></div></div>
 
         <div class="card"><div class="card-header">Stock Ledger</div><div class="table-responsive"><table class="table mb-0">
-            <thead><tr><th>Txn</th><th>Date</th><th>Type</th><th class="text-end">In</th><th class="text-end">Out</th><th class="text-end">Balance</th><th>Reference</th><th>By</th><th>Remarks</th></tr></thead>
+            <thead><tr><th>Entry</th><th>Date</th><th>Type</th><th class="text-end">In</th><th class="text-end">Out</th><th class="text-end">Balance</th><th>Reference</th><th>By</th><th>Remarks</th></tr></thead>
             <tbody>@forelse($transactions as $t)
             <tr><td class="small">{{ $t->txn_no }}</td><td class="small">{{ show_date($t->transaction_date) }}</td><td>{!! status_badge($t->isInward() ? 'success' : 'danger', \App\Models\StockTransaction::TYPES[$t->type]) !!}</td><td class="text-end text-success">{{ $t->isInward() ? $t->quantity + 0 : '' }}</td><td class="text-end text-danger">{{ !$t->isInward() ? $t->quantity + 0 : '' }}</td><td class="text-end fw-semibold">{{ $t->balance_after + 0 }}</td><td class="small">@if($t->workOrder)<a href="{{ route('work-orders.show', $t->workOrder) }}">{{ $t->workOrder->wo_no }}</a>@else{{ $t->reference_no }}@endif</td><td class="small">{{ $t->user->name }}</td><td class="small text-muted">{{ $t->remarks }}</td></tr>
             @empty<tr><td colspan="9" class="text-muted small text-center py-3">No transactions</td></tr>@endforelse</tbody></table></div>
@@ -56,7 +56,7 @@
             </div></form></div></div>
         @endcan
         <div class="card"><div class="card-header">Used On (BOM)</div><ul class="list-group list-group-flush">@forelse($spare->bomItems as $b)<li class="list-group-item small d-flex justify-content-between"><a href="{{ route('assets.show', $b->asset) }}">{{ $b->asset->asset_code }} – {{ $b->asset->name }}</a><span>{{ $b->quantity + 0 }} {{ $b->unit }}</span></li>@empty<li class="list-group-item text-muted small">Not in any BOM</li>@endforelse</ul></div>
-        @if($spare->purchaseRequests->isNotEmpty())<div class="card"><div class="card-header">Purchase Requisitions</div><ul class="list-group list-group-flush">@foreach($spare->purchaseRequests->take(5) as $pr)<li class="list-group-item small d-flex justify-content-between"><a href="{{ route('purchase-requests.show', $pr) }}">{{ $pr->pr_no }}</a><span>{{ $pr->required_qty + 0 }} {!! status_badge($pr->status) !!}</span></li>@endforeach</ul></div>@endif
+        @if($spare->purchaseItems->isNotEmpty())<div class="card"><div class="card-header">Purchases</div><div class="list-rows">@foreach($spare->purchaseItems->take(5) as $i)<a href="{{ route('purchases.show', $i->purchase_id) }}" class="list-row"><span class="grow">{{ $i->purchase->purchase_no }}</span><span>{{ $i->quantity + 0 }} {!! status_badge($i->purchase->status, \App\Models\Purchase::STATUSES[$i->purchase->status]) !!}</span></a>@endforeach</div></div>@endif
     </div>
 </div>
 @endsection

@@ -32,7 +32,13 @@ use App\Http\Controllers\PmPlanController;
 use App\Http\Controllers\PmScheduleController;
 use App\Http\Controllers\ProcessController;
 use App\Http\Controllers\ProductionLogController;
-use App\Http\Controllers\PurchaseRequestController;
+use App\Http\Controllers\PurchaseController;
+use App\Http\Controllers\RegisterController;
+use App\Http\Controllers\ToolController;
+use App\Http\Controllers\MeetingController;
+use App\Http\Controllers\MachineNeedsController;
+use App\Http\Controllers\HomeController;
+use App\Http\Controllers\LanguageController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SafetyPermitController;
 use App\Http\Controllers\SearchController;
@@ -61,11 +67,15 @@ Route::middleware('guest')->group(function () {
     Route::get('reset-password/{token}', [PasswordResetController::class, 'form'])->name('password.reset');
     Route::post('reset-password', [PasswordResetController::class, 'reset'])->name('password.update')->middleware('throttle:10,1');
 });
+Route::post('language', LanguageController::class)->name('language');
 Route::post('logout', [LoginController::class, 'logout'])->middleware('auth')->name('logout');
 
 Route::middleware('auth')->group(function () {
 
-    Route::get('/', DashboardController::class)->name('dashboard')->middleware('permission:pm.dashboard.view');
+    Route::get('/', [HomeController::class, 'index'])->name('dashboard');
+    Route::get('go/{section}', [HomeController::class, 'section'])->name('section')->where('section', '[a-z]+');
+    Route::get('analytics', DashboardController::class)->name('analytics')->middleware('permission:pm.dashboard.analytics');
+    Route::get('machine-needs', MachineNeedsController::class)->name('machine-needs')->middleware('permission:pm.assets.view');
 
     Route::get('profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('profile', [ProfileController::class, 'update'])->name('profile.update');
@@ -247,14 +257,70 @@ Route::middleware('auth')->group(function () {
     });
     Route::post('stock/adjust', [StockController::class, 'adjust'])->name('stock.adjust')->middleware('permission:pm.stock.adjust');
 
+    // ------------------------------------------------------------------ Tool store
+    Route::middleware('permission:pm.tools.view')->prefix('tools')->name('tools.')->group(function () {
+        Route::get('/', [ToolController::class, 'index'])->name('index');
+        Route::get('missing', [ToolController::class, 'missing'])->name('missing');
+        Route::get('{tool}', [ToolController::class, 'show'])->name('show');
+        Route::middleware('permission:pm.tools.manage')->group(function () {
+            Route::get('count', [ToolController::class, 'countForm'])->name('count');
+            Route::post('count', [ToolController::class, 'count'])->name('count.store');
+            Route::post('common', [ToolController::class, 'addCommon'])->name('common');
+            Route::get('create', [ToolController::class, 'create'])->name('create');
+            Route::post('/', [ToolController::class, 'store'])->name('store');
+            Route::get('{tool}/edit', [ToolController::class, 'edit'])->name('edit');
+            Route::put('{tool}', [ToolController::class, 'update'])->name('update');
+            Route::post('{tool}/give', [ToolController::class, 'give'])->name('give');
+            Route::post('{tool}/gone', [ToolController::class, 'gone'])->name('gone');
+            Route::post('moves/{move}/back', [ToolController::class, 'back'])->name('back');
+        });
+    });
+
+    // ------------------------------------------------------------------ Purchase
     Route::middleware('permission:pm.purchase.view')->group(function () {
-        Route::get('purchase-requests', [PurchaseRequestController::class, 'index'])->name('purchase-requests.index');
-        Route::get('purchase-requests/{purchaseRequest}', [PurchaseRequestController::class, 'show'])->name('purchase-requests.show');
+        Route::get('purchases', [PurchaseController::class, 'index'])->name('purchases.index');
+        Route::get('purchases/{purchase}', [PurchaseController::class, 'show'])->name('purchases.show');
+        Route::get('purchases/{purchase}/print', [PurchaseController::class, 'print'])->name('purchases.print');
     });
     Route::middleware('permission:pm.purchase.manage')->group(function () {
-        Route::get('purchase-requests/create', [PurchaseRequestController::class, 'create'])->name('purchase-requests.create');
-        Route::post('purchase-requests', [PurchaseRequestController::class, 'store'])->name('purchase-requests.store');
-        Route::post('purchase-requests/{purchaseRequest}/status', [PurchaseRequestController::class, 'updateStatus'])->name('purchase-requests.status');
+        Route::get('purchases/create', [PurchaseController::class, 'create'])->name('purchases.create');
+        Route::post('purchases', [PurchaseController::class, 'store'])->name('purchases.store');
+        Route::post('purchases/{purchase}/quotes', [PurchaseController::class, 'storeQuote'])->name('purchases.quotes.store');
+        Route::delete('purchases/quotes/{quote}', [PurchaseController::class, 'destroyQuote'])->name('purchases.quotes.destroy');
+        Route::post('purchases/{purchase}/order', [PurchaseController::class, 'order'])->name('purchases.order');
+        Route::post('purchases/{purchase}/receive', [PurchaseController::class, 'receive'])->name('purchases.receive');
+    });
+    Route::middleware('permission:pm.purchase.approve')->group(function () {
+        Route::post('purchases/{purchase}/approve', [PurchaseController::class, 'approve'])->name('purchases.approve');
+        Route::post('purchases/{purchase}/reject', [PurchaseController::class, 'reject'])->name('purchases.reject');
+    });
+    Route::redirect('purchase-requests', '/purchases'); // old bookmarks
+
+    // ------------------------------------------------------------------ Meeting notes (MOM)
+    Route::middleware('permission:pm.meetings.view')->group(function () {
+        Route::get('meetings', [MeetingController::class, 'index'])->name('meetings.index');
+        Route::get('meetings/{meeting}', [MeetingController::class, 'show'])->name('meetings.show');
+        Route::get('meetings/{meeting}/print', [MeetingController::class, 'print'])->name('meetings.print');
+    });
+    Route::middleware('permission:pm.meetings.manage')->group(function () {
+        Route::get('meetings/create', [MeetingController::class, 'create'])->name('meetings.create');
+        Route::post('meetings', [MeetingController::class, 'store'])->name('meetings.store');
+        Route::get('meetings/{meeting}/edit', [MeetingController::class, 'edit'])->name('meetings.edit');
+        Route::put('meetings/{meeting}', [MeetingController::class, 'update'])->name('meetings.update');
+        Route::post('meetings/actions/{action}/done', [MeetingController::class, 'done'])->name('meetings.actions.done');
+    });
+
+    // ------------------------------------------------------------------ Daily registers (AC / AHU, CCTV, machines)
+    Route::middleware('permission:pm.logs.view')->prefix('registers')->name('registers.')->group(function () {
+        Route::get('/', [RegisterController::class, 'index'])->name('index');
+        Route::get('{register:code}', [RegisterController::class, 'show'])->name('show');
+        Route::get('{register:code}/month', [RegisterController::class, 'month'])->name('month');
+        Route::middleware('permission:pm.logs.manage')->group(function () {
+            Route::post('/', [RegisterController::class, 'store'])->name('store');
+            Route::post('{register:code}/entries', [RegisterController::class, 'save'])->name('save');
+            Route::post('{register:code}/points', [RegisterController::class, 'storePoint'])->name('points.store');
+            Route::delete('points/{point}', [RegisterController::class, 'destroyPoint'])->name('points.destroy');
+        });
     });
 
     // ------------------------------------------------------------------ Daily logs & handover

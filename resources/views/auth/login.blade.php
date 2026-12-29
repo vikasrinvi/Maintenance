@@ -8,27 +8,28 @@
             <span class="brand-icon"><i class="bi bi-gear-wide-connected"></i></span>
             <div>
                 <h1 class="h4 mb-0 fw-bold">Maintenance</h1>
-                <small class="text-muted">{{ setting('pm.company_name', config('app.name')) }}</small>
+                <small class="text-muted">{{ \App\Models\Entity::where('is_active', true)->orderBy('name')->pluck('name')->join(' · ') ?: setting('pm.company_name', config('app.name')) }}</small>
             </div>
         </div>
 
-        <h2 class="h5 mt-4 mb-3">Sign in to your account</h2>
+        <form method="POST" action="{{ route('language') }}" class="mt-3" data-no-translate>@csrf<button name="language" value="en" class="btn {{ app()->getLocale() === 'hi' ? 'btn-light border' : 'btn-primary' }}">English</button> <button name="language" value="hi" class="btn {{ app()->getLocale() === 'hi' ? 'btn-primary' : 'btn-light border' }}">हिंदी</button></form>
+        <h2 class="h5 mt-3 mb-3">Log in</h2>
 
         <form method="POST" action="{{ route('login.attempt') }}">
             @csrf
             <div class="mb-3">
-                <label class="form-label">Email</label>
+                <label class="form-label" for="em">Employee code or email</label>
                 <div class="input-group">
                     <span class="input-group-text"><i class="bi bi-envelope"></i></span>
-                    <input type="email" name="email" class="form-control @error('email') is-invalid @enderror" value="{{ old('email') }}" placeholder="you@company.com" required autofocus>
+                    <input type="text" id="em" autocomplete="username" name="email" class="form-control @error('email') is-invalid @enderror" value="{{ old('email') }}"  required autofocus>
                 </div>
                 @error('email')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
             </div>
             <div class="mb-3">
-                <label class="form-label">Password</label>
+                <label class="form-label" for="pw">Password</label>
                 <div class="input-group">
                     <span class="input-group-text"><i class="bi bi-lock"></i></span>
-                    <input type="password" name="password" class="form-control" placeholder="••••••••" required>
+                    <input type="password" id="pw" autocomplete="current-password" name="password" class="form-control"  required>
                 </div>
             </div>
             <div class="form-check mb-3">
@@ -36,7 +37,7 @@
                 <label for="remember" class="form-check-label">Remember me</label>
                 <a href="{{ route('password.request') }}" class="float-end small">Forgot password?</a>
             </div>
-            <button class="btn btn-primary w-100 py-2"><i class="bi bi-box-arrow-in-right me-1"></i> Sign In</button>
+            <button class="btn btn-success btn-lg w-100"><i class="bi bi-box-arrow-in-right me-1"></i> Log in</button>
         </form>
 
         @if(config('app.env') === 'local' && (config('app.seed_demo_data') || \App\Services\Demo\ShowcaseService::active()))
@@ -50,6 +51,6 @@
         </div>
         @endif
     </div>
-    <p class="text-center text-muted small mt-3">&copy; {{ date('Y') }} {{ setting('pm.company_name', config('app.name')) }}</p>
+    <p class="text-center text-muted small mt-3">&copy; {{ date('Y') }} {{ \App\Models\Entity::where('is_active', true)->orderBy('name')->pluck('name')->join(' · ') ?: setting('pm.company_name', config('app.name')) }}</p>
 </div>
 @endsection

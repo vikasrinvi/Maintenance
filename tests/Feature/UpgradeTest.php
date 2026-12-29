@@ -189,10 +189,10 @@ class UpgradeTest extends TestCase
         $this->get('/requests')->assertOk()->assertSee($own->request_no)->assertDontSee($other->request_no);
         $this->get('/production?department_id=' . $util)->assertOk()->assertDontSee('Steam Boiler');
         $this->post('/production', ['asset_id' => $boiler->id, 'log_date' => today()->toDateString(), 'hours_run' => 5, 'output_quantity' => 5])->assertForbidden();
-        $this->get('/?department_id=' . $util)->assertOk()->assertDontSee('Utilities')->assertViewHas('departmentId', $head->department_id);
+        $this->get('/analytics?department_id=' . $util)->assertOk()->assertDontSee('Utilities')->assertViewHas('departmentId', $head->department_id);
 
         $head->update(['department_id' => null]);
-        $this->actingAs($head->fresh())->get('/')->assertOk()->assertViewHas('now', fn ($k) => $k['hours'] == 0);
+        $this->actingAs($head->fresh())->get('/analytics')->assertOk()->assertViewHas('now', fn ($k) => $k['hours'] == 0);
         $this->get('/production')->assertOk()->assertViewHas('logs', fn ($l) => $l->total() === 0);
     }
 
@@ -200,8 +200,13 @@ class UpgradeTest extends TestCase
     {
         foreach (User::all() as $user) {
             $html = $this->actingAs($user)->get('/')->assertOk()->getContent();
-            preg_match_all('/<a href="([^"]+)" class="(?:nav-link|dropdown-item|stat-card|kpi|shortcut)/', $html, $m);
+            preg_match_all('/<a href="([^"]+)" class="(?:tile|big-report|urgent|dropdown-item|active|")/', $html, $m);
             $this->assertNotEmpty($m[1]);
+            // and everything one step further, on the section pages
+            foreach (preg_grep('~/go/~', $m[1]) as $go) {
+                preg_match_all('/<a href="([^"]+)" class="tile/', $this->get($go)->assertOk()->getContent(), $more);
+                $m[1] = array_merge($m[1], $more[1]);
+            }
             foreach (array_unique($m[1]) as $link) {
                 $this->assertSame(200, $this->get(html_entity_decode($link))->getStatusCode(), $user->email . ' cannot open ' . $link);
             }

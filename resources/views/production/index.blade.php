@@ -4,7 +4,6 @@
 @section('breadcrumb')<li class="breadcrumb-item active">Machine Running Log</li>@endsection
 @section('page-actions')@can('pm.reports.view')<a href="{{ route('reports.show', ['report' => 'machine-efficiency', 'from' => $f['from'], 'to' => $f['to']] + array_filter(['department_id' => $f['department_id'], 'asset_id' => $f['asset_id']])) }}" class="btn btn-outline-primary btn-sm">Efficiency report</a>@endcan @endsection
 @section('content')
-@if($errors->any())<div class="alert alert-danger">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>@endif
 @can('pm.production.manage')
 @php $late = $errors->any() && old('log_date'); @endphp
 <div class="card"><div class="card-header"><ul class="nav nav-pills card-header-pills">

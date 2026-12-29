@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', $asset->asset_code)
 @section('page-title'){{ $asset->asset_code }} – {{ $asset->name }} {!! status_badge($asset->status, \App\Models\Asset::STATUSES[$asset->status] ?? null) !!} {!! status_badge($asset->criticality) !!}@endsection
-@section('breadcrumb')<li class="breadcrumb-item"><a href="{{ route('assets.index') }}">Assets</a></li><li class="breadcrumb-item active">{{ $asset->asset_code }}</li>@endsection
+@section('breadcrumb')<li class="breadcrumb-item"><a href="{{ route('assets.index') }}">Machines</a></li><li class="breadcrumb-item active">{{ $asset->asset_code }}</li>@endsection
 @section('page-actions')
 @can('pm.requests.create')<a href="{{ route('requests.create', ['asset_id' => $asset->id]) }}" class="btn btn-outline-danger btn-sm"><i class="bi bi-exclamation-octagon me-1"></i> Raise Request</a>@endcan
 @can('pm.assets.edit')<a href="{{ route('assets.edit', $asset) }}" class="btn btn-primary btn-sm"><i class="bi bi-pencil me-1"></i> Edit</a>@endcan
@@ -69,12 +69,12 @@
                         @empty<tr><td colspan="6" class="text-muted text-center py-3">No requests raised for this asset</td></tr>@endforelse</tbody></table></div>
                 </div>
                 <div class="card">
-                    <div class="card-header">Work Orders</div>
+                    <div class="card-header">Repair jobs</div>
                     <div class="table-responsive"><table class="table table-hover mb-0">
                         <thead><tr><th>WO</th><th>Type</th><th>Technician</th><th>Planned</th><th>Status</th><th class="text-end">Cost</th><th class="text-end">Downtime</th></tr></thead>
                         <tbody>@forelse($asset->workOrders as $w)
                         <tr><td><a href="{{ route('work-orders.show', $w) }}">{{ $w->wo_no }}</a></td><td>{{ status_label($w->work_type) }}</td><td>{{ $w->technician?->name ?? '-' }}</td><td>{{ show_date($w->planned_start) }} – {{ show_date($w->planned_end) }}</td><td>{!! status_badge($w->status) !!}</td><td class="text-end">{{ money($w->actual_cost) }}</td><td class="text-end">{{ $w->downtime_hours }} h</td></tr>
-                        @empty<tr><td colspan="7" class="text-muted text-center py-3">No work orders</td></tr>@endforelse</tbody></table></div>
+                        @empty<tr><td colspan="7" class="text-muted text-center py-3">No repair jobs</td></tr>@endforelse</tbody></table></div>
                 </div>
                 @if($asset->compliances->isNotEmpty() || $asset->amcContracts->isNotEmpty())
                 <div class="row g-3">
@@ -87,7 +87,7 @@
             {{-- PM plans --}}
             <div class="tab-pane fade" id="tab-pm">
                 <div class="card">
-                    <div class="card-header">Preventive Maintenance Plans @can('pm.pm.manage')<a href="{{ route('pm.plans.create', ['asset_id' => $asset->id]) }}" class="btn btn-sm btn-primary"><i class="bi bi-plus"></i> Add Plan</a>@endcan</div>
+                    <div class="card-header">Service plans @can('pm.pm.manage')<a href="{{ route('pm.plans.create', ['asset_id' => $asset->id]) }}" class="btn btn-sm btn-primary"><i class="bi bi-plus"></i> Add Plan</a>@endcan</div>
                     <div class="table-responsive"><table class="table table-hover mb-0">
                         <thead><tr><th>Plan</th><th>Trigger</th><th>Interval</th><th>Next Due</th><th>Technician</th><th>Status</th></tr></thead>
                         <tbody>@forelse($asset->pmPlans as $p)
@@ -101,7 +101,7 @@
                 <div class="card">
                     <div class="card-header">Bill of Materials (spares used by this machine)</div>
                     <div class="table-responsive"><table class="table table-hover mb-0">
-                        <thead><tr><th>Spare</th><th>Qty</th><th>Criticality</th><th class="text-end">In Stock</th><th>Vendor</th><th>Replace every</th><th></th></tr></thead>
+                        <thead><tr><th>Spare</th><th>Qty</th><th>Criticality</th><th class="text-end">In Stock</th><th>Supplier</th><th>Replace every</th><th></th></tr></thead>
                         <tbody>@forelse($asset->bomItems as $b)
                         <tr class="{{ $b->spare->current_stock < $b->quantity ? 'table-warning' : '' }}">
                             <td><a href="{{ route('spares.show', $b->spare) }}">{{ $b->spare->code }}</a> {{ $b->spare->name }}</td><td>{{ $b->quantity + 0 }} {{ $b->unit }}</td><td>{!! status_badge($b->criticality) !!}</td>
@@ -116,7 +116,7 @@
                             <div class="col-md-4"><label class="form-label small">Spare</label><select name="spare_id" class="form-select form-select-sm" required><option value="">Select…</option>@foreach($spares as $s)<option value="{{ $s->id }}">{{ $s->label }} (stock {{ $s->current_stock + 0 }})</option>@endforeach</select></div>
                             <div class="col-md-1"><label class="form-label small">Qty</label><input type="number" step="0.01" name="quantity" class="form-control form-control-sm" value="1" required></div>
                             <div class="col-md-2"><label class="form-label small">Criticality</label><select name="criticality" class="form-select form-select-sm">@foreach(\App\Models\Asset::CRITICALITIES as $k => $v)<option value="{{ $k }}" @selected($k == 'medium')>{{ $v }}</option>@endforeach</select></div>
-                            <div class="col-md-2"><label class="form-label small">Vendor</label><select name="preferred_vendor_id" class="form-select form-select-sm"><option value="">-</option>@foreach($vendors as $v)<option value="{{ $v->id }}">{{ $v->name }}</option>@endforeach</select></div>
+                            <div class="col-md-2"><label class="form-label small">Supplier</label><select name="preferred_vendor_id" class="form-select form-select-sm"><option value="">-</option>@foreach($vendors as $v)<option value="{{ $v->id }}">{{ $v->name }}</option>@endforeach</select></div>
                             <div class="col-md-2"><label class="form-label small">Replace every (days)</label><input type="number" name="replacement_interval_days" class="form-control form-control-sm"></div>
                             <div class="col-md-1"><button class="btn btn-sm btn-primary w-100"><i class="bi bi-plus"></i></button></div>
                         </form>
@@ -214,7 +214,7 @@
             <div class="card-body">
                 @php $closed = $asset->workOrders->where('status', 'closed'); @endphp
                 <dl class="detail-list">
-                    <dt>Total Work Orders</dt><dd>{{ $asset->workOrders->count() }}</dd>
+                    <dt>Total Repair jobs</dt><dd>{{ $asset->workOrders->count() }}</dd>
                     <dt>Breakdowns</dt><dd>{{ $asset->requests->where('request_type', 'breakdown')->count() }}</dd>
                     <dt>Total Downtime</dt><dd>{{ number_format($closed->sum('downtime_hours'), 1) }} hrs</dd>
                     <dt>Maintenance Cost</dt><dd>{{ money($closed->sum('actual_cost')) }}</dd>

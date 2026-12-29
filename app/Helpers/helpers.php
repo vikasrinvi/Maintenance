@@ -58,10 +58,22 @@ if (!function_exists('status_badge')) {
     }
 }
 
+if (!function_exists('indian_number')) {
+    /** 462000 => "4,62,000" */
+    function indian_number(float $value, int $decimals = 0): string
+    {
+        [$whole, $rest] = explode('.', number_format(abs($value), $decimals, '.', '') . '.');
+        $last = substr($whole, -3);
+        $front = substr($whole, 0, -3);
+        $whole = $front === '' ? $last : preg_replace('/\B(?=(\d{2})+$)/', ',', $front) . ',' . $last;
+        return ($value < 0 ? '-' : '') . $whole . ($decimals ? '.' . $rest : '');
+    }
+}
+
 if (!function_exists('money')) {
     function money($amount, int $decimals = 2): string
     {
-        return setting('pm.currency_symbol', '₹') . ' ' . number_format((float) $amount, $decimals);
+        return setting('pm.currency_symbol', '₹') . ' ' . indian_number((float) $amount, $decimals);
     }
 }
 
@@ -99,7 +111,7 @@ if (!function_exists('money_short')) {
         return match (true) {
             abs($value) >= 10000000 => round($value / 10000000, 2) . ' Cr',
             abs($value) >= 100000   => round($value / 100000, 2) . ' L',
-            default                 => number_format($value),
+            default                 => indian_number($value),
         };
     }
 }

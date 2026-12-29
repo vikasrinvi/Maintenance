@@ -27,6 +27,11 @@ class AmcContract extends Model
         return $this->belongsToMany(Asset::class, 'pm_amc_assets', 'amc_id', 'asset_id');
     }
 
+    public function meetings(): HasMany
+    {
+        return $this->hasMany(Meeting::class, 'amc_id')->latest('held_at');
+    }
+
     public function visits(): HasMany
     {
         return $this->hasMany(AmcVisit::class, 'amc_id')->orderBy('scheduled_date');

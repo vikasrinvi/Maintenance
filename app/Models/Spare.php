@@ -35,9 +35,9 @@ class Spare extends Model
         return $this->hasMany(AssetBom::class);
     }
 
-    public function purchaseRequests(): HasMany
+    public function purchaseItems(): HasMany
     {
-        return $this->hasMany(PurchaseRequest::class)->latest('id');
+        return $this->hasMany(PurchaseItem::class)->whereHas('purchase')->latest('id');
     }
 
     public function isLowStock(): bool

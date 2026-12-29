@@ -11,7 +11,7 @@
     <div class="col-md-2 d-flex gap-1"><button class="btn btn-primary"><i class="bi bi-search"></i></button><a href="{{ route('calibrations.index') }}" class="btn btn-light"><i class="bi bi-x"></i></a></div>
 </form>
 <div class="card"><div class="table-responsive"><table class="table table-hover mb-0">
-    <thead><tr><th>Code</th><th>Instrument</th><th>Asset / Dept</th><th>Serial</th><th>Agency</th><th>Last</th><th>Next Due</th><th>Certificate</th><th>Status</th></tr></thead>
+    <thead><tr><th>Code</th><th>Instrument</th><th>Machine / Dept</th><th>Serial</th><th>Agency</th><th>Last</th><th>Next Due</th><th>Certificate</th><th>Status</th></tr></thead>
     <tbody>@forelse($calibrations as $c)
     <tr class="{{ $c->status === 'overdue' ? 'table-danger' : ($c->status === 'due_soon' ? 'table-warning' : '') }}"><td><a href="{{ route('calibrations.show', $c) }}" class="fw-semibold">{{ $c->instrument_code }}</a></td><td>{{ $c->instrument_name }}</td><td class="small">{{ $c->asset?->name }}<br><span class="text-muted">{{ $c->department?->name }}</span></td><td class="small">{{ $c->serial_number }}</td><td class="small">{{ $c->agency }}</td><td class="small">{{ show_date($c->last_calibration_date) }}</td><td class="fw-semibold">{{ show_date($c->next_due_date) }}</td><td class="small">{{ $c->certificate_no }}</td><td>{!! status_badge($c->status, \App\Models\Calibration::STATUSES[$c->status] ?? null) !!}</td></tr>
     @empty<tr><td colspan="9">@include('partials.empty', ['message' => 'No instruments registered.'])</td></tr>@endforelse</tbody></table></div>

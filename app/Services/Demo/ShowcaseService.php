@@ -4,6 +4,7 @@ namespace App\Services\Demo;
 
 use App\Models\AmcContract;
 use App\Models\Asset;
+use App\Models\AssetBom;
 use App\Models\Calibration;
 use App\Models\CapacityLog;
 use App\Models\Category;
@@ -12,13 +13,19 @@ use App\Models\Compliance;
 use App\Models\Department;
 use App\Models\Entity;
 use App\Models\MaintenanceRequest;
+use App\Models\Meeting;
 use App\Models\Notification;
 use App\Models\PmSchedule;
 use App\Models\Process;
+use App\Models\Purchase;
+use App\Models\Register;
+use App\Models\RegisterEntry;
+use App\Models\RegisterPoint;
 use App\Models\Setting;
 use App\Models\Shift;
 use App\Models\Spare;
 use App\Models\Team;
+use App\Models\Tool;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\WorkOrder;
@@ -26,7 +33,9 @@ use App\Services\ApprovalWorkflowService;
 use App\Services\DocumentNumberService;
 use App\Services\MaintenanceRequestService;
 use App\Services\PreventiveMaintenanceService;
+use App\Services\PurchaseService;
 use App\Services\StockLedgerService;
+use App\Services\ToolService;
 use App\Services\WorkOrderService;
 use Carbon\Carbon;
 use Database\Seeders\UserSeeder;
@@ -82,7 +91,7 @@ class ShowcaseService
 
     /** Tables emptied by clear(), children first. Masters (machines, departments, users, settings) are not in here. */
     protected const ACTIVITY = [
-        'pm_notifications', 'pm_attachments', 'pm_log_items', 'pm_logs', 'pm_schedules', 'pm_loto_records', 'pm_safety_permits', 'pm_work_order_verifications', 'pm_work_order_labour', 'pm_work_order_tasks',
+        'pm_notifications', 'pm_attachments', 'pm_meeting_actions', 'pm_meetings', 'pm_register_entries', 'pm_register_points', 'pm_purchase_quotes', 'pm_purchase_items', 'pm_purchases', 'pm_tool_moves', 'pm_tools', 'pm_log_items', 'pm_logs', 'pm_schedules', 'pm_loto_records', 'pm_safety_permits', 'pm_work_order_verifications', 'pm_work_order_labour', 'pm_work_order_tasks',
         'pm_stock_transactions', 'pm_purchase_requests', 'pm_approvals', 'pm_technical_assessment_spares', 'pm_technical_assessments', 'pm_request_inspections', 'pm_work_orders', 'pm_requests', 'pm_plans',
         'pm_capacity_logs', 'pm_calibration_records', 'pm_calibrations', 'pm_compliance_records', 'pm_compliances', 'pm_vendor_services', 'pm_amc_visits', 'pm_amc_assets', 'pm_amc_contracts', 'pm_asset_bom', 'pm_spares',
         'pm_processes', 'pm_daily_logs', 'pm_shift_handovers', 'pm_asset_readings', 'pm_sequences',
@@ -106,7 +115,7 @@ class ShowcaseService
         if (self::active()) {
             throw new RuntimeException('Demo data is already loaded.');
         }
-        if (CapacityLog::exists() || MaintenanceRequest::withoutGlobalScopes()->exists() || Spare::exists()) {
+        if (CapacityLog::exists() || MaintenanceRequest::withoutGlobalScopes()->exists() || Spare::exists() || Tool::withoutGlobalScopes()->exists() || Purchase::withoutGlobalScopes()->exists() || RegisterPoint::withoutGlobalScopes()->exists()) {
             throw new RuntimeException('There is already real work in the app, so demo data was not added.');
         }
         set_time_limit(0);
@@ -125,6 +134,10 @@ class ShowcaseService
                 $this->requests();
                 $this->plannedMaintenance();
                 $this->contractsAndInspections();
+                $this->needs();
+                $this->tools();
+                $this->purchases();
+                $this->registers();
                 $this->quietAlerts();
                 Setting::updateOrCreate(['key' => 'pm.demo_data'], ['value' => '1', 'label' => 'Demo data is loaded', 'group' => 'system']);
             });
@@ -134,7 +147,7 @@ class ShowcaseService
             $who ? Auth::login($who) : Auth::logout();
         }
 
-        return ['machines used' => $this->machines->count(), 'machine runs' => CapacityLog::count(), 'requests' => MaintenanceRequest::count(), 'work orders' => WorkOrder::count(), 'planned services done' => DB::table('pm_logs')->count()];
+        return ['machines used' => $this->machines->count(), 'machine runs' => CapacityLog::count(), 'requests' => MaintenanceRequest::count(), 'work orders' => WorkOrder::count(), 'planned services done' => DB::table('pm_logs')->count(), 'tools' => DB::table('pm_tools')->count(), 'purchases' => DB::table('pm_purchases')->count(), 'register lines' => DB::table('pm_register_entries')->count()];
     }
 
     /** Empties all activity, also what people typed in while the demo was on. Machines, departments and settings stay. */
@@ -403,6 +416,155 @@ class ShowcaseService
                 $service->recordCompletion($plan, ['completed_date' => $done->toDateString(), 'duration_hours' => mt_rand(2, 6) / 2, 'actual_cost' => mt_rand(300, 1100)],
                     $checklist ? $checklist->items->map(fn ($item) => ['item_text' => $item->item_text, 'result' => 'ok'])->all() : [], $schedule);
                 $plan->refresh();
+            }
+        }
+    }
+
+    /** Which spare parts some machines need, two of them short. */
+    protected function needs(): void
+    {
+        foreach ([['DS-01', 3], ['DS-02', 5], ['DS-08', 7], ['DS-03', 9], ['DS-08', 18], ['DS-05', 31]] as [$code, $i]) {
+            AssetBom::create(['asset_id' => $this->machines[$i % $this->machines->count()]->id, 'spare_id' => Spare::where('code', $code)->value('id'), 'quantity' => $code === 'DS-08' ? 12 : 2, 'unit' => 'Nos', 'criticality' => 'high']);
+        }
+    }
+
+    /** @return array<int|null> companies in use */
+    protected function companies(): array
+    {
+        return Entity::where('is_active', true)->orderBy('id')->pluck('id')->all() ?: [null];
+    }
+
+    protected function tools(): void
+    {
+        $service = app(ToolService::class);
+        $people = ['Ramesh', 'Suresh', 'Mohan Lal', 'Dinesh', 'Rakesh', 'Santosh'];
+        foreach ($this->companies() as $c => $entity) {
+            $this->at('store', $this->now->copy()->subMonths(8));
+            $tools = collect();
+            foreach (Tool::COMMON as $i => [$name, $size, $kind, $needed]) {
+                $tool = Tool::create(['entity_id' => $entity, 'name' => $name, 'size' => $size, 'kind' => $kind, 'needed_qty' => $needed, 'place' => 'Rack ' . chr(65 + $i % 4)]);
+                // Every fifth kind was never bought
+                if (($i + $c) % 5 !== 2) {
+                    $service->add($tool, $needed, 'First count');
+                }
+                $tools->push($tool);
+            }
+            $have = $tools->filter(fn ($t) => $t->fresh()->owned_qty > 0)->values();
+            foreach (['not_returned', 'broken', 'lost', 'broken', 'not_returned', 'worn', 'lost', 'taken', 'not_returned', 'broken'] as $i => $reason) {
+                $tool = $have[($i * 3 + $c) % $have->count()]->fresh();
+                if ($tool->in_store < 1) {
+                    continue;
+                }
+                $this->at('store', $this->now->copy()->subDays(210 - $i * 20)->setTime(10, 0));
+                $give = $service->give($tool, ['quantity' => 1, 'person' => $people[$i % 6], 'due_date' => now()->toDateString()]);
+                $this->at('store', now()->addDays(2));
+                $service->takeBack($give, 0, 1, $reason);
+            }
+            foreach ([[0, 5], [1, 3], [4, 0], [9, 0], [12, 0]] as $i => [$n, $daysAgo]) {
+                $tool = $have[($n + $c) % $have->count()]->fresh();
+                if ($tool->in_store > 0) {
+                    $this->at('store', $this->now->copy()->subDays($daysAgo)->subHours(2));
+                    $service->give($tool, ['quantity' => 1, 'person' => $people[($i + $c) % 6], 'due_date' => now()->toDateString()]);
+                }
+            }
+        }
+        Carbon::setTestNow($this->now);
+    }
+
+    protected function purchases(): void
+    {
+        $service = app(PurchaseService::class);
+        $entities = $this->companies();
+        $vendor = fn (int $n) => Vendor::where('code', "DEMO-{$n}")->value('id');
+        $extra = Vendor::updateOrCreate(['code' => 'DEMO-4'], ['name' => 'Sample Machine Works', 'services' => 'New machines', 'phone' => '0000000000', 'is_active' => true])->id;
+        // [days ago, kind, title, items, quotes [vendor, amount, days, warranty], how far]
+        $list = [
+            [70, 'spare', 'Bearings and belts', [['Ball bearing 6310', 20], ['V-belt B-68', 10]], [[$vendor(1), 17400, 5, null], [$vendor(2), 18900, 3, null]], 'received'],
+            [38, 'tool', 'Pliers and testers', [['Combination plier', 4], ['Line tester', 6]], [[$vendor(2), 3100, 4, '6 months'], [$vendor(1), 2850, 7, null], [$extra, 3600, 2, '1 year']], 'received'],
+            [16, 'machine', 'New mass mixer 250 kg', [['Mass mixer 250 kg, stainless steel', 1]], [[$extra, 485000, 45, '1 year'], [$vendor(1), 462000, 60, '1 year'], [$vendor(2), 518000, 30, '2 years']], 'quotes'],
+            [12, 'service', 'Rewinding of 15 HP motor', [['Motor rewinding', 1]], [[$vendor(2), 9800, 6, '6 months'], [$vendor(1), 11200, 4, '6 months']], 'ordered'],
+            [6, 'tool', 'Drill machine and grinder', [['Drill machine 13 mm', 1], ['Angle grinder 4 inch', 1]], [[$vendor(2), 7400, 3, '1 year']], 'approved'],
+            [2, 'spare', 'Fuse 32 A', [['Fuse 32 A', 30]], [], 'asked'],
+        ];
+        foreach ($list as $n => [$ago, $kind, $title, $items, $quotes, $until]) {
+            $day = $this->now->copy()->subDays($ago)->setTime(11, 0);
+            $this->at('store', $day);
+            $purchase = $service->ask(['kind' => $kind, 'title' => $title, 'entity_id' => $entities[$n % count($entities)] ?? null, 'reason' => $kind === 'machine' ? 'The old mixer breaks down again and again and is too slow.' : 'Needed for daily work.', 'needed_by' => $day->copy()->addDays(20)->toDateString()],
+                array_map(fn ($i) => ['name' => $i[0], 'quantity' => $i[1], 'unit' => 'Nos', 'spare_id' => $kind === 'spare' ? Spare::where('name', $i[0])->value('id') : null], $items));
+            foreach ($quotes as [$v, $amount, $days, $warranty]) {
+                $this->at('store', $day->addHours(20));
+                $service->addQuote($purchase->fresh(), ['vendor_id' => $v, 'amount' => $amount, 'delivery_days' => $days, 'warranty' => $warranty], null);
+            }
+            if ($kind === 'machine') {
+                $this->meeting('machine', $title, $day->copy()->addDay(), ['purchase_id' => $purchase->id, 'entity_id' => $purchase->entity_id], "Three quotations were compared.\nThe cheapest one takes 60 days to deliver.\nThe supplier with 2 years warranty is the most expensive.",
+                    'Ask the first two suppliers for a better price. Decide in the next meeting.', [['Call both suppliers for a better price', 'Sheetal', 3, false], ['Check the space and the power supply', 'Sunil', 1, true], ['Visit a factory that uses this mixer', 'Mahesh', 9, false]]);
+            }
+            if (in_array($until, ['asked', 'quotes'])) {
+                continue;
+            }
+            $this->at('approver', $day->addHours(5));
+            $service->approve($purchase->fresh(), $purchase->quotes()->first(), null, null, null);
+            if ($until === 'approved') {
+                continue;
+            }
+            $this->at('store', $day->addHours(20));
+            $service->order($purchase->fresh(), ['expected_date' => $day->copy()->addDays(6)->toDateString()]);
+            if ($until === 'received') {
+                $this->at('store', $day->addDays(6));
+                $service->receive($purchase->fresh(), $purchase->items->mapWithKeys(fn ($i) => [$i->id => $i->quantity])->all(), null);
+            }
+        }
+        $amc = AmcContract::first();
+        $this->meeting('amc', 'Renew the electrical contract', $this->now->copy()->subDays(4)->setTime(15, 0), ['amc_id' => $amc?->id, 'vendor_id' => $amc?->vendor_id], "The contract ends this month.\nTwo of four visits came late.", 'Renew for one year, with a penalty for late visits.', [['Ask the supplier for a new offer', 'Mahesh', 2, false], ['Make a list of panels to add', 'Elan', 6, false]]);
+        if ($amc && !$amc->visits()->exists()) {
+            foreach ([-250, -160, -70, 12] as $d) {
+                $date = $this->now->copy()->addDays($d);
+                $amc->visits()->create(['scheduled_date' => $date->toDateString(), 'actual_date' => $d < 0 && $d !== -160 ? $date->copy()->addDays(3)->toDateString() : null, 'status' => $d > 0 ? 'scheduled' : ($d === -160 ? 'missed' : 'completed'), 'work_done' => $d < 0 && $d !== -160 ? 'Panels cleaned and tightened' : null]);
+            }
+        }
+    }
+
+    protected function meeting(string $kind, string $title, Carbon $at, array $links, string $discussion, string $decision, array $actions): void
+    {
+        $this->at('manager', $at);
+        $meeting = Meeting::create($links + ['meeting_no' => DocumentNumberService::next('meeting'), 'kind' => $kind, 'title' => $title, 'held_at' => now(), 'place' => 'Office', 'people' => "Mahesh (Maintenance)\nBhavna (Accounts)\nSheetal (Store)\nSunil (Workshop)", 'discussion' => $discussion, 'decision' => $decision, 'created_by' => Auth::id()]);
+        foreach ($actions as [$task, $person, $days, $done]) {
+            $meeting->actions()->create(['task' => $task, 'person' => $person, 'due_date' => $at->copy()->addDays($days)->toDateString(), 'done_at' => $done ? $at->copy()->addDays($days) : null]);
+        }
+    }
+
+    protected function registers(): void
+    {
+        $lines = [
+            'ac' => [['AHU 1', 'Packing hall'], ['AHU 2', 'Tablet section'], ['ECU 1', 'Gold section'], ['AC 1', 'Laboratory'], ['AC 2', 'Server room'], ['AC 3', 'Office']],
+            'cctv' => [['Camera 1', 'Main gate'], ['Camera 2', 'Store'], ['Camera 3', 'Packing hall'], ['Camera 4', 'Loading bay'], ['Camera 5', 'Boiler'], ['Camera 6', 'Office'], ['Camera 7', 'Gold section'], ['Camera 8', 'Back gate']],
+            'machines' => [['Boiler', 'Boiler house'], ['Air compressor', 'Compressor room'], ['Generator', 'Generator yard'], ['Water pump', 'Pump house'], ['Cooling tower', 'Roof']],
+        ];
+        $shifts = Shift::whereIn('name', ['Shift A', 'Shift B'])->orderBy('id')->pluck('id')->all();
+        foreach ($this->companies() as $c => $entity) {
+            foreach ($lines as $code => $points) {
+                $register = Register::where('code', $code)->first();
+                if (!$register) {
+                    continue;
+                }
+                foreach ($points as $i => [$name, $place]) {
+                    $point = RegisterPoint::create(['register_id' => $register->id, 'entity_id' => $entity, 'name' => $name, 'place' => $place]);
+                    $rows = [];
+                    for ($d = 45; $d >= 0; $d--) {
+                        $day = $this->now->copy()->subDays($d);
+                        if (($d === 0 && $i > 1) || ($day->isSunday() && $code !== 'cctv')) {
+                            continue; // today is still being filled in
+                        }
+                        foreach ($register->per_shift ? ($d === 0 ? array_slice($shifts, 0, 1) : $shifts) : [0] as $shift) {
+                            $bad = ($i === 3 && $d < 9 && $d > 5) || ($i === 1 && $d === 1 && $c === 0) || mt_rand(1, 70) === 1;
+                            $status = $bad ? 'problem' : (mt_rand(1, 100) <= 6 && $code !== 'cctv' ? 'off' : 'ok');
+                            $readings = $status === 'off' ? null : ['ac' => ['temp' => (string) mt_rand(20, 26), 'humidity' => (string) mt_rand(42, 60)], 'cctv' => ['days' => (string) mt_rand(28, 30)], 'machines' => ['hours' => (string) mt_rand(5, 8)]][$code];
+                            $rows[] = ['point_id' => $point->id, 'entry_date' => $day->toDateString(), 'shift_id' => $shift, 'status' => $status, 'readings' => $readings ? json_encode($readings) : null,
+                                'note' => $bad ? ['ac' => 'Not cooling, water is dripping', 'cctv' => 'No picture', 'machines' => 'Makes a loud noise'][$code] : null, 'user_id' => $this->users['operator']->id, 'created_at' => $day, 'updated_at' => $day];
+                        }
+                    }
+                    RegisterEntry::insert($rows);
+                }
             }
         }
     }

@@ -37,7 +37,7 @@ $ranges = [
 @endif
 
 @if($grouped)
-<div class="alert alert-light border small"><strong>How it is worked out:</strong> a machine rated 200 kg in 8 h should make 25 kg/h. If it ran 5 h and made 100 kg, that output needed 100 ÷ 25 = 4 standard hours, so efficiency = 4 ÷ 5 = <strong>80%</strong>. Using hours lets a department be added up even when its machines produce in different units. <strong>Capacity used</strong> = how full the machine was (output ÷ its capacity), averaged over the runs; it needs no standard time. Availability = hours run ÷ (hours run + downtime). Downtime comes from closed work orders. Runs longer than 24 hours are shared out over the days they ran.</div>
+<div class="alert alert-light border small"><strong>How it is worked out:</strong> a machine rated 200 kg in 8 h should make 25 kg/h. If it ran 5 h and made 100 kg, that output needed 100 ÷ 25 = 4 standard hours, so efficiency = 4 ÷ 5 = <strong>80%</strong>. Using hours lets a department be added up even when its machines produce in different units. <strong>Capacity used</strong> = how full the machine was (output ÷ its capacity), averaged over the runs; it needs no standard time. Availability = hours run ÷ (hours run + downtime). Downtime comes from closed repair jobs. Runs longer than 24 hours are shared out over the days they ran.</div>
 @elseif($report === 'reliability')
 <div class="alert alert-light border small"><strong>MTBF</strong> = operating hours ÷ breakdowns. <strong>MTTR</strong> = downtime of closed breakdown repairs ÷ number of those repairs. Operating hours come from the running log; machines without one use calendar hours minus downtime.</div>
 @elseif($report === 'request-turnaround')

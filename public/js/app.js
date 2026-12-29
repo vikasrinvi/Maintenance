@@ -153,4 +153,79 @@ document.addEventListener('DOMContentLoaded', function () {
         label();
     });
     document.addEventListener('click', function (e) { if (open && !e.target.closest('.picker')) closePicker(); });
+
+    // On a phone every table row becomes a small card, with the column name beside each value
+    document.querySelectorAll('.table-responsive > table:not(.no-stack):not(.heat)').forEach(function (table) {
+        var heads = Array.from(table.querySelectorAll('thead th')).map(function (th) { return th.textContent.trim(); });
+        if (!heads.length) return;
+        table.classList.add('stacked');
+        table.querySelectorAll('tbody tr, tfoot tr').forEach(function (tr) { Array.from(tr.children).forEach(function (td, i) {
+                td.setAttribute('data-label', heads[i] || '');
+                if (td.hasAttribute('colspan')) return;
+                var cell = document.createElement('div'); cell.className = 'cell'; cell.append.apply(cell, Array.from(td.childNodes)); td.append(cell); // name on the left, everything else together
+            }); });
+    });
+
+    // Lists where lines can be added (purchase items, meeting points)
+    document.querySelectorAll('[data-item-add]').forEach(function (add) {
+        var box = document.getElementById('items'), next = box.children.length;
+        add.addEventListener('click', function () {
+            var line = box.lastElementChild.cloneNode(true), n = next++;
+            line.querySelectorAll('input').forEach(function (i) { i.name = i.name.replace(/\[\d+\]/, '[' + n + ']'); i.value = ''; });
+            box.append(line); line.querySelector('input').focus();
+        });
+        box.addEventListener('click', function (e) {
+            if (!e.target.closest('[data-item-remove]')) return;
+            var line = e.target.closest('[data-item]');
+            if (box.children.length > 1) line.remove(); else line.querySelectorAll('input').forEach(function (i) { i.value = ''; });
+        });
+        // A name from the list brings its tool or spare part along, so the stock is updated later
+        box.addEventListener('input', function (e) {
+            if (!e.target.matches('[list=things]')) return;
+            var line = e.target.closest('[data-item]'), known = Array.from(document.querySelectorAll('#things option')).find(function (o) { return o.value === e.target.value; });
+            line.querySelector('[name$="[tool_id]"]').value = known && known.dataset.tool || '';
+            line.querySelector('[name$="[spare_id]"]').value = known && known.dataset.spare || '';
+            if (known && known.dataset.unit) line.querySelector('[name$="[unit]"]').value = known.dataset.unit;
+        });
+    });
+
+    // Daily register: readings open after a tick, the note only for a problem
+    document.querySelectorAll('[data-check]').forEach(function (row) {
+        row.addEventListener('change', function (e) {
+            if (e.target.type !== 'radio') return;
+            var more = row.querySelector('[data-more]'), note = row.querySelector('[data-problem]'), bad = e.target.value === 'problem';
+            more.hidden = false; note.hidden = !bad;
+            if (bad) note.querySelector('input').focus();
+        });
+    });
+    document.querySelectorAll('[data-all-ok]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            document.querySelectorAll('[data-check]').forEach(function (row) {
+                if (row.querySelector('input[type=radio]:checked')) return;
+                var ok = row.querySelector('input[value=ok]'); ok.checked = true; ok.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+        });
+    });
+
+    // Long multiple choice list: search and tick instead of holding Ctrl
+    document.querySelectorAll('select[data-many]').forEach(function (select) {
+        var box = document.createElement('div'), search = document.createElement('input'), list = document.createElement('div');
+        box.className = 'many'; search.type = 'search'; search.className = 'form-control mb-2'; search.placeholder = 'Type to search…'; list.className = 'many-list';
+        Array.from(select.options).forEach(function (o) {
+            var l = document.createElement('label'), c = document.createElement('input'); c.type = 'checkbox'; c.checked = o.selected; c.addEventListener('change', function () { o.selected = c.checked; });
+            l.append(c, ' ' + o.text); l.dataset.text = o.text.toLowerCase(); (o.selected ? list.prepend : list.append).call(list, l);
+        });
+        search.addEventListener('input', function () { var q = search.value.toLowerCase(); Array.from(list.children).forEach(function (l) { l.hidden = l.dataset.text.indexOf(q) < 0; }); });
+        search.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+        box.append(search, list); select.hidden = true; select.after(box);
+    });
+
+    // Filters take a whole phone screen, so they start closed there
+    if (window.matchMedia('(max-width: 767.98px)').matches) {
+        document.querySelectorAll('form.filter-bar').forEach(function (form) {
+            if (form.querySelectorAll('input:not([type=hidden]), select').length < 3) return;
+            var b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-light border mb-3'; b.innerHTML = '<i class="bi bi-funnel"></i> '; b.append(document.documentElement.lang === 'hi' ? 'खोजें या छाँटें' : 'Search or filter');
+            form.hidden = true; form.before(b); b.addEventListener('click', function () { form.hidden = !form.hidden; });
+        });
+    }
 });

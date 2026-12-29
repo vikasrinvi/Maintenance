@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', $wo->wo_no)
 @section('page-title'){{ $wo->wo_no }} {!! status_badge($wo->status) !!} {!! status_badge($wo->priority) !!} @if($wo->isOverdue())<span class="badge text-bg-danger"><i class="bi bi-alarm"></i> Overdue</span>@endif @if($wo->source === 'emergency')<span class="badge text-bg-danger">EMERGENCY</span>@endif @endsection
-@section('breadcrumb')<li class="breadcrumb-item"><a href="{{ route('work-orders.index') }}">Work Orders</a></li><li class="breadcrumb-item active">{{ $wo->wo_no }}</li>@endsection
+@section('breadcrumb')<li class="breadcrumb-item"><a href="{{ route('work-orders.index') }}">Repair jobs</a></li><li class="breadcrumb-item active">{{ $wo->wo_no }}</li>@endsection
 @section('page-actions')
 <a href="{{ route('work-orders.print', $wo) }}" target="_blank" class="btn btn-outline-secondary btn-sm"><i class="bi bi-printer me-1"></i> Print</a>
 @can('pm.safety.manage')@if($wo->isOpen())<a href="{{ route('permits.create', ['work_order_id' => $wo->id]) }}" class="btn btn-outline-warning btn-sm"><i class="bi bi-shield-exclamation me-1"></i> Permit to Work</a>@endif @endcan
@@ -10,7 +10,6 @@
 @endsection
 
 @section('content')
-@if($errors->any())<div class="alert alert-danger">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>@endif
 @php
 $flow = ['open', 'assigned', 'in_progress', 'completed', 'verification_pending', 'closed'];
 $idx = array_search($wo->status === 'completed' ? 'verification_pending' : $wo->status, $flow);
@@ -33,7 +32,7 @@ $techCan = auth()->user()->hasPermission('pm.workorders.execute') && (!$wo->assi
 <div class="row g-3">
     <div class="col-xl-8">
         <div class="card">
-            <div class="card-header">Work Order Details</div>
+            <div class="card-header">Repair job Details</div>
             <div class="card-body">
                 <dl class="detail-list">
                     <dt>{{ $wo->asset->exists ? 'Machine' : 'Work For' }}</dt><dd>@include('partials.asset-link', ['record' => $wo])</dd>
@@ -48,7 +47,7 @@ $techCan = auth()->user()->hasPermission('pm.workorders.execute') && (!$wo->assi
                     <dt>Cost</dt><dd>Estimated {{ money($wo->estimated_cost) }} · Actual <strong>{{ money($wo->actual_cost) }}</strong></dd>
                     <dt>Labour / Downtime</dt><dd>{{ $wo->labour_hours + 0 }} hrs / {{ $wo->downtime_hours + 0 }} hrs</dd>
                     <dt>Safety</dt><dd>{!! $wo->permit_required ? '<span class="badge text-bg-warning">PTW required</span>' : '<span class="badge text-bg-light border">No permit needed</span>' !!} {{ $wo->safety_requirements }}</dd>
-                    @if($wo->vendor)<dt>Vendor</dt><dd>{{ $wo->vendor->name }} {{ $wo->vendor_details }}</dd>@endif
+                    @if($wo->vendor)<dt>Supplier</dt><dd>{{ $wo->vendor->name }} {{ $wo->vendor_details }}</dd>@endif
                 </dl>
                 <div class="border rounded p-3 bg-light"><strong class="small text-muted d-block mb-1">WORK DESCRIPTION</strong>{{ $wo->description }}</div>
                 @if($wo->request?->latestAssessment?->spares->isNotEmpty())
@@ -73,7 +72,7 @@ $techCan = auth()->user()->hasPermission('pm.workorders.execute') && (!$wo->assi
         @can('pm.workorders.assign')
         @if(in_array($wo->status, ['open', 'assigned', 'on_hold']))
         <div class="card border-primary">
-            <div class="card-header bg-primary text-white">{{ $wo->status === 'open' ? 'Assign Work Order' : 'Re-assign / Re-plan' }}</div>
+            <div class="card-header bg-primary text-white">{{ $wo->status === 'open' ? 'Assign Repair job' : 'Re-assign / Re-plan' }}</div>
             <div class="card-body"><form method="POST" action="{{ route('work-orders.assign', $wo) }}" enctype="multipart/form-data" class="row g-3">@csrf
                 <div class="col-md-3"><label class="form-label">Team</label><select name="team_id" class="form-select"><option value="">-</option>@foreach($teams as $t)<option value="{{ $t->id }}" @selected($wo->team_id == $t->id)>{{ $t->name }}</option>@endforeach</select></div>
                 <div class="col-md-3"><label class="form-label required">Technician</label><select name="assigned_to" class="form-select" required><option value="">Select…</option>@foreach($technicians as $t)<option value="{{ $t->id }}" @selected($wo->assigned_to == $t->id)>{{ $t->name }}</option>@endforeach</select></div>
@@ -108,8 +107,8 @@ $techCan = auth()->user()->hasPermission('pm.workorders.execute') && (!$wo->assi
                     <div class="col-md-6"><label class="form-label required">Work Performed</label><textarea name="work_performed" class="form-control" rows="3" required>{{ old('work_performed', $wo->work_performed) }}</textarea></div>
                     <div class="col-md-3"><label class="form-label">Completion Date &amp; Time</label><input type="datetime-local" name="actual_end" class="form-control" value="{{ now()->format('Y-m-d\TH:i') }}"></div>
                     <div class="col-md-3"><label class="form-label">Downtime (hrs)</label><input type="number" step="0.25" name="downtime_hours" class="form-control" value="{{ old('downtime_hours', $wo->downtime_hours) }}"><div class="form-text">Blank = auto from start/end</div></div>
-                    <div class="col-md-3"><label class="form-label">External Vendor</label><select name="vendor_id" class="form-select"><option value="">None</option>@foreach($vendors as $v)<option value="{{ $v->id }}" @selected($wo->vendor_id == $v->id)>{{ $v->name }}</option>@endforeach</select></div>
-                    <div class="col-md-3"><label class="form-label">Vendor / Other Cost</label><input type="number" step="0.01" name="other_cost" class="form-control" value="0"><div class="form-text">Parts &amp; labour are added automatically</div></div>
+                    <div class="col-md-3"><label class="form-label">External Supplier</label><select name="vendor_id" class="form-select"><option value="">None</option>@foreach($vendors as $v)<option value="{{ $v->id }}" @selected($wo->vendor_id == $v->id)>{{ $v->name }}</option>@endforeach</select></div>
+                    <div class="col-md-3"><label class="form-label">Supplier / Other Cost</label><input type="number" step="0.01" name="other_cost" class="form-control" value="0"><div class="form-text">Parts &amp; labour are added automatically</div></div>
                     <div class="col-md-6"><label class="form-label">Photographs Before Repair</label><input type="file" name="before_photos[]" class="form-control" multiple accept="image/*,.pdf"></div>
                     <div class="col-md-6"><label class="form-label">Photographs After Repair</label><input type="file" name="after_photos[]" class="form-control" multiple accept="image/*,.pdf"></div>
                     <div class="col-12">@include('partials.step-files', ['type' => 'bill'])</div>
@@ -141,7 +140,7 @@ $techCan = auth()->user()->hasPermission('pm.workorders.execute') && (!$wo->assi
                 <div class="col-md-6"><label class="form-label required">Final Remarks</label><input name="remarks" class="form-control" required value="{{ old('remarks') }}"></div>
                 <div class="col-md-8">@include('partials.step-files', ['type' => 'report'])</div>
                 <div class="col-12 d-flex gap-2 flex-wrap">
-                    <button name="decision" value="approved" class="btn btn-success"><i class="bi bi-patch-check me-1"></i> Approve &amp; Close Work Order</button>
+                    <button name="decision" value="approved" class="btn btn-success"><i class="bi bi-patch-check me-1"></i> Approve &amp; Close Repair job</button>
                     <button name="decision" value="sent_back" class="btn btn-outline-danger"><i class="bi bi-arrow-counterclockwise me-1"></i> Send Back for Additional Work</button>
                 </div>
             </form></div>
@@ -157,20 +156,20 @@ $techCan = auth()->user()->hasPermission('pm.workorders.execute') && (!$wo->assi
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#w-photos">Photos &amp; Files <span class="badge text-bg-light">{{ $wo->attachments->count() }}</span></button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#w-permits">Permits <span class="badge text-bg-light">{{ $wo->permits->count() }}</span></button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#w-verif">Verifications <span class="badge text-bg-light">{{ $wo->verifications->count() }}</span></button></li>
-            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#w-vendor">Vendor</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#w-vendor">Supplier</button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#w-hist">History</button></li>
         </ul>
         <div class="tab-content">
             <div class="tab-pane fade show active" id="w-parts">
                 <div class="card">
                     <div class="table-responsive"><table class="table mb-0">
-                        <thead><tr><th>Txn</th><th>Date</th><th>Spare</th><th>Type</th><th class="text-end">Qty</th><th class="text-end">Unit Cost</th><th class="text-end">Value</th><th>By</th></tr></thead>
+                        <thead><tr><th>Entry</th><th>Date</th><th>Spare</th><th>Type</th><th class="text-end">Qty</th><th class="text-end">Unit Cost</th><th class="text-end">Value</th><th>By</th></tr></thead>
                         <tbody>@forelse($wo->stockTransactions as $t)
                         <tr><td class="small">{{ $t->txn_no }}</td><td class="small">{{ show_date($t->transaction_date) }}</td><td>{{ $t->spare->label }}</td><td>{!! status_badge($t->type === 'issue' ? 'danger' : 'success', \App\Models\StockTransaction::TYPES[$t->type]) !!}</td><td class="text-end">{{ $t->quantity + 0 }}</td><td class="text-end">{{ money($t->unit_cost) }}</td><td class="text-end">{{ money($t->quantity * $t->unit_cost) }}</td><td class="small">{{ $t->user->name }}</td></tr>
                         @empty<tr><td colspan="8" class="text-muted small text-center py-3">No parts issued. @can('pm.stock.issue')<a href="{{ route('stock.issue', ['work_order_id' => $wo->id]) }}">Issue spares</a>@endcan</td></tr>@endforelse</tbody>
                         @if($wo->stockTransactions->isNotEmpty())<tfoot><tr><th colspan="6" class="text-end">Net parts cost</th><th class="text-end">{{ money($wo->partsCost()) }}</th><th></th></tr></tfoot>@endif
                     </table></div>
-                    @if($wo->purchaseRequests->isNotEmpty())<div class="card-footer small">Purchase requisitions: @foreach($wo->purchaseRequests as $pr)<a href="{{ route('purchase-requests.show', $pr) }}">{{ $pr->pr_no }}</a> ({{ $pr->spare->name }}) {!! status_badge($pr->status) !!} @endforeach</div>@endif
+                    @if($wo->purchases->isNotEmpty())<div class="card-footer small">To buy: @foreach($wo->purchases as $pr)<a href="{{ route('purchases.show', $pr) }}">{{ $pr->purchase_no }}</a> ({{ $pr->title }}) {!! status_badge($pr->status) !!} @endforeach</div>@endif
                 </div>
             </div>
             <div class="tab-pane fade" id="w-labour">
@@ -245,12 +244,12 @@ $techCan = auth()->user()->hasPermission('pm.workorders.execute') && (!$wo->assi
             </div>
             <div class="tab-pane fade" id="w-vendor">
                 <div class="card">
-                    <div class="table-responsive"><table class="table mb-0"><thead><tr><th>Vendor</th><th>Date</th><th>Response</th><th>Resolution</th><th>Quality</th><th class="text-end">Cost</th><th>Feedback</th></tr></thead>
+                    <div class="table-responsive"><table class="table mb-0"><thead><tr><th>Supplier</th><th>Date</th><th>Response</th><th>Resolution</th><th>Quality</th><th class="text-end">Cost</th><th>Feedback</th></tr></thead>
                     <tbody>@forelse($wo->vendorServices as $s)<tr><td>{{ $s->vendor->name }}</td><td>{{ show_date($s->service_date) }}</td><td>{{ $s->response_hours }}h {!! $s->response_within_sla ? '<i class="bi bi-check text-success"></i>' : '<i class="bi bi-x text-danger"></i>' !!}</td><td>{{ $s->resolution_hours }}h {!! $s->resolution_within_sla ? '<i class="bi bi-check text-success"></i>' : '<i class="bi bi-x text-danger"></i>' !!}</td><td>{{ str_repeat('★', $s->work_quality) }}</td><td class="text-end">{{ money($s->cost) }}</td><td class="small">{{ $s->feedback }}</td></tr>
-                    @empty<tr><td colspan="7" class="text-muted small text-center py-3">No vendor service recorded</td></tr>@endforelse</tbody></table></div>
+                    @empty<tr><td colspan="7" class="text-muted small text-center py-3">No supplier service written</td></tr>@endforelse</tbody></table></div>
                     @canany(['pm.workorders.execute', 'pm.amc.manage'])
                     <div class="card-footer"><form method="POST" action="{{ route('work-orders.vendor-service.store', $wo) }}" class="row g-2 align-items-end">@csrf
-                        <div class="col-md-3"><label class="form-label small">Vendor</label><select name="vendor_id" class="form-select form-select-sm" required>@foreach($vendors as $v)<option value="{{ $v->id }}" @selected($wo->vendor_id == $v->id)>{{ $v->name }}</option>@endforeach</select></div>
+                        <div class="col-md-3"><label class="form-label small">Supplier</label><select name="vendor_id" class="form-select form-select-sm" required>@foreach($vendors as $v)<option value="{{ $v->id }}" @selected($wo->vendor_id == $v->id)>{{ $v->name }}</option>@endforeach</select></div>
                         <div class="col-md-2"><label class="form-label small">Date</label><input type="date" name="service_date" class="form-control form-control-sm" value="{{ today()->toDateString() }}" required></div>
                         <div class="col-md-1"><label class="form-label small">Resp. hrs</label><input type="number" step="0.5" name="response_hours" class="form-control form-control-sm"></div>
                         <div class="col-md-1"><label class="form-label small">Resol. hrs</label><input type="number" step="0.5" name="resolution_hours" class="form-control form-control-sm"></div>
@@ -287,7 +286,7 @@ $techCan = auth()->user()->hasPermission('pm.workorders.execute') && (!$wo->assi
                 <dl class="detail-list">
                     <dt>Parts</dt><dd>{{ money($wo->partsCost()) }}</dd>
                     <dt>Labour</dt><dd>{{ money($wo->labourCost()) }}</dd>
-                    <dt>Vendor services</dt><dd>{{ money($wo->vendorServices->sum('cost')) }}</dd>
+                    <dt>Supplier services</dt><dd>{{ money($wo->vendorServices->sum('cost')) }}</dd>
                     <dt>Recorded actual</dt><dd class="fw-bold">{{ money($wo->actual_cost) }}</dd>
                     <dt>Estimated</dt><dd>{{ money($wo->estimated_cost) }}</dd>
                 </dl>
@@ -299,12 +298,12 @@ $techCan = auth()->user()->hasPermission('pm.workorders.execute') && (!$wo->assi
 
 <div class="modal fade" id="holdModal"><div class="modal-dialog"><form method="POST" action="{{ route('work-orders.hold', $wo) }}" enctype="multipart/form-data" class="modal-content">@csrf
     <div class="modal-header"><h5 class="modal-title">Put On Hold</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-    <div class="modal-body"><label class="form-label required">Reason (waiting for spares, permit, vendor…)</label><textarea name="hold_reason" class="form-control" rows="3" required></textarea><div class="mt-3">@include('partials.step-files')</div></div>
+    <div class="modal-body"><label class="form-label required">Reason (waiting for parts, permit, supplier…)</label><textarea name="hold_reason" class="form-control" rows="3" required></textarea><div class="mt-3">@include('partials.step-files')</div></div>
     <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button><button class="btn btn-warning">Hold</button></div>
 </form></div></div>
 <div class="modal fade" id="cancelModal"><div class="modal-dialog"><form method="POST" action="{{ route('work-orders.cancel', $wo) }}" enctype="multipart/form-data" class="modal-content">@csrf
-    <div class="modal-header"><h5 class="modal-title">Cancel Work Order</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-header"><h5 class="modal-title">Cancel Repair job</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
     <div class="modal-body"><label class="form-label required">Reason</label><textarea name="reason" class="form-control" rows="3" required></textarea><div class="mt-3">@include('partials.step-files')</div></div>
-    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button><button class="btn btn-danger">Cancel Work Order</button></div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button><button class="btn btn-danger">Cancel Repair job</button></div>
 </form></div></div>
 @endsection

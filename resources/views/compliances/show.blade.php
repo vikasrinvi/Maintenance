@@ -7,7 +7,7 @@
 <div class="row g-3"><div class="col-xl-8">
     <div class="card"><div class="card-body"><dl class="detail-list">
         <dt>Number / Type</dt><dd>{{ $compliance->compliance_no }} · {{ $compliance->compliance_type }}</dd>
-        <dt>Asset</dt><dd>@if($compliance->asset)<a href="{{ route('assets.show', $compliance->asset) }}">{{ $compliance->asset->asset_code }} – {{ $compliance->asset->name }}</a>@else - @endif</dd>
+        <dt>Machine</dt><dd>@if($compliance->asset)<a href="{{ route('assets.show', $compliance->asset) }}">{{ $compliance->asset->asset_code }} – {{ $compliance->asset->name }}</a>@else - @endif</dd>
         <dt>Authority / Agency</dt><dd>{{ $compliance->authority ?? '-' }} / {{ $compliance->agency ?? '-' }}</dd>
         <dt>Department</dt><dd>{{ $compliance->department?->name ?? '-' }}</dd>
         <dt>Frequency</dt><dd>{{ $compliance->frequency_days ? $compliance->frequency_days . ' days' : '-' }}</dd>

@@ -82,7 +82,7 @@ class CompanyAndProcessTest extends TestCase
         $this->as('manager')->post('/assets', ['asset_code' => 'NEW-1', 'name' => 'New one', 'criticality' => 'low', 'status' => 'active', 'capacity_hours' => 360])->assertSessionHasNoErrors();
         $this->assertSame($this->one->id, Asset::withoutGlobalScopes()->where('asset_code', 'NEW-1')->value('entity_id'));
         $this->as('manager')->put('/assets/' . $own->id, ['asset_code' => 'GRD-01', 'name' => 'x', 'criticality' => 'low', 'status' => 'active', 'entity_id' => $this->two->id])->assertSessionHasErrors('entity_id');
-        foreach (['/', '/requests', '/work-orders', '/production', '/pm/plans', '/pm/schedules', '/pm/calendar', '/pm/logs', '/permits', '/compliances', '/calibrations', '/daily-logs',
+        foreach (['/', '/analytics', '/machine-needs', '/tools', '/purchases', '/meetings', '/requests', '/work-orders', '/production', '/pm/plans', '/pm/schedules', '/pm/calendar', '/pm/logs', '/permits', '/compliances', '/calibrations', '/daily-logs',
             '/reports', '/reports/machine-efficiency', '/reports/company-efficiency', '/reports/process-efficiency', '/reports/efficiency-comparison', '/reports/consumption-by-machine', '/reports/maintenance-history', '/reports/pm-schedule', '/reports/request-register', '/reports/reliability', '/reports/downtime-register'] as $page) {
             $res = $this->as('manager')->get($page);
             $this->assertContains($res->status(), [200], $page);
@@ -145,7 +145,7 @@ class CompanyAndProcessTest extends TestCase
         $this->as('manager')->post('/production/start', ['asset_id' => $asset->id, 'process_id' => $process->id, 'batch_no' => 'B-7', 'item_name' => 'Powder'])->assertSessionHasNoErrors();
         $run = CapacityLog::where('is_running', true)->sole();
         $this->as('manager')->get('/production')->assertOk()->assertSee('Running now')->assertSee('Fine grinding');
-        $this->as('manager')->get('/')->assertOk()->assertSee('Running now');
+        $this->as('manager')->get('/analytics')->assertOk()->assertSee('Running now');
         $this->as('manager')->post('/production/start', ['asset_id' => $asset->id])->assertSessionHasErrors('start_time');
         $this->as('manager')->get("/production/{$run->id}/edit")->assertNotFound();
 

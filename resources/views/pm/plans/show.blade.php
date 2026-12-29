@@ -4,7 +4,7 @@
 @section('breadcrumb')<li class="breadcrumb-item"><a href="{{ route('pm.plans.index') }}">PM Plans</a></li><li class="breadcrumb-item active">{{ $plan->plan_no }}</li>@endsection
 @section('page-actions')
 @can('pm.pm.manage')
-@if($plan->is_active && !$plan->openSchedule)<form method="POST" action="{{ route('pm.plans.generate', $plan) }}">@csrf<button class="btn btn-outline-primary btn-sm"><i class="bi bi-lightning me-1"></i> Generate Work Order Now</button></form>@endif
+@if($plan->is_active && !$plan->openSchedule)<form method="POST" action="{{ route('pm.plans.generate', $plan) }}">@csrf<button class="btn btn-outline-primary btn-sm"><i class="bi bi-lightning me-1"></i> Generate Repair job Now</button></form>@endif
 <form method="POST" action="{{ route('pm.plans.toggle', $plan) }}">@csrf<button class="btn btn-outline-secondary btn-sm">{{ $plan->is_active ? 'Deactivate' : 'Activate' }}</button></form>
 <a href="{{ route('pm.plans.edit', $plan) }}" class="btn btn-primary btn-sm"><i class="bi bi-pencil me-1"></i> Edit</a>
 @endcan
@@ -15,7 +15,7 @@
     <div class="col-xl-8">
         <div class="card"><div class="card-header">{{ $plan->plan_no }}</div><div class="card-body">
             <dl class="detail-list">
-                <dt>Asset</dt><dd><a href="{{ route('assets.show', $plan->asset) }}">{{ $plan->asset->asset_code }} – {{ $plan->asset->name }}</a>{{ $plan->component ? ' › ' . $plan->component->name : '' }}</dd>
+                <dt>Machine</dt><dd><a href="{{ route('assets.show', $plan->asset) }}">{{ $plan->asset->asset_code }} – {{ $plan->asset->name }}</a>{{ $plan->component ? ' › ' . $plan->component->name : '' }}</dd>
                 <dt>Category</dt><dd>{{ $plan->category?->name ?? '-' }}</dd>
                 <dt>Trigger</dt><dd>{{ \App\Models\PmPlan::TRIGGERS[$plan->trigger_type] }}</dd>
                 <dt>Interval</dt><dd>{{ $plan->interval_days ? $plan->interval_days . ' days' : '' }}{{ $plan->interval_days && $plan->interval_hours ? ' or ' : '' }}{{ $plan->interval_hours ? ($plan->interval_hours + 0) . ' running hours' : '' }}</dd>
@@ -28,7 +28,7 @@
         </div></div>
 
         <div class="card"><div class="card-header">Schedules (due instances)</div><div class="table-responsive"><table class="table mb-0">
-            <thead><tr><th>Generated</th><th>Due</th><th>Trigger</th><th>Work Order</th><th>Status</th><th></th></tr></thead>
+            <thead><tr><th>Generated</th><th>Due</th><th>Trigger</th><th>Repair job</th><th>Status</th><th></th></tr></thead>
             <tbody>@forelse($plan->schedules as $s)
             <tr><td class="small">{{ show_datetime($s->generated_at) }}</td><td class="small">{{ show_date($s->due_date) }} {{ $s->due_hours ? '/ ' . ($s->due_hours + 0) . ' h' : '' }}</td><td>{{ status_label($s->trigger_reason) }}</td><td>@if($s->workOrder)<a href="{{ route('work-orders.show', $s->workOrder) }}">{{ $s->workOrder->wo_no }}</a> {!! status_badge($s->workOrder->status) !!}@endif</td><td>{!! status_badge($s->status) !!}</td>
                 <td class="text-end">@can('pm.pm.execute')@if($s->status !== 'completed' && $s->status !== 'skipped')<a href="{{ route('pm.schedules.complete', $s) }}" class="btn btn-sm btn-success"><i class="bi bi-list-check me-1"></i> Complete</a>@endif @endcan</td></tr>

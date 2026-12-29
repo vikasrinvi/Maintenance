@@ -29,7 +29,8 @@ spare parts, daily plant logs, AMC contracts, statutory compliance and calibrati
 14. [Version 1.1](#14-version-11--tracking-efficiency-and-roles)
 15. [Version 1.2](#15-version-12--two-companies-processes-and-own-reports)
 16. [Version 1.3](#16-version-13--dashboard-demo-data-and-easier-screens)
-17. [Change log](#17-change-log)
+17. [Version 2.0](#17-version-20--easy-to-use-tools-purchase-and-registers)
+18. [Change log](#18-change-log)
 
 ---
 
@@ -271,7 +272,10 @@ Migrations are in `database/migrations/2026_01_01_0000NN_*.php`; each file has a
 | Work orders | `pm_work_orders`, `pm_work_order_tasks`, `pm_work_order_labour`, `pm_work_order_verifications` |
 | Preventive | `pm_checklists`, `pm_checklist_items`, `pm_plans`, `pm_schedules`, `pm_logs`, `pm_log_items` |
 | Safety | `pm_safety_permits`, `pm_loto_records` |
-| Inventory | `pm_spares`, `pm_stock_transactions`, `pm_asset_bom`, `pm_purchase_requests` |
+| Inventory | `pm_spares`, `pm_stock_transactions`, `pm_asset_bom` |
+| Tools | `pm_tools`, `pm_tool_moves` |
+| Purchase | `pm_purchases`, `pm_purchase_items`, `pm_purchase_quotes` |
+| Registers and meetings | `pm_registers`, `pm_register_points`, `pm_register_entries`, `pm_meetings`, `pm_meeting_actions` |
 | Operations | `pm_log_types`, `pm_daily_logs`, `pm_shift_handovers` |
 | AMC | `pm_amc_contracts`, `pm_amc_assets`, `pm_amc_visits`, `pm_vendor_services` |
 | Compliance | `pm_compliances`, `pm_compliance_records`, `pm_calibrations`, `pm_calibration_records` |
@@ -415,7 +419,7 @@ php artisan test
 * **New log type:** Admin → Masters → Log Types (no code).
 * **New document category for assets:** edit the select in `resources/views/assets/show.blade.php` (Documents tab).
 * **Email notifications:** `NotificationService::notifyUser()` is the single place to add a mail / SMS send.
-* **ERP integration:** stock movements all pass through `StockLedgerService::record()`; purchase requisitions are in `pm_purchase_requests`; users are Laravel's `users` table.
+* **ERP integration:** stock movements all pass through `StockLedgerService::record()`; purchases are in `pm_purchases`; users are Laravel's `users` table.
 
 ## 14. Version 1.1 – tracking, efficiency and roles
 
@@ -496,7 +500,35 @@ php artisan demo:clear          # remove it before real work starts
   never adds or removes anything once real work has been entered without it. The standard times it uses are samples too.
   With `APP_ENV=production` the demo logins get random passwords.
 
-## 17. Change log
+## 17. Version 2.0 – easy to use, tools, purchase and registers
+
+**Upgrading** (take a backup first):
+
+```bash
+php artisan migrate                                # old purchase requests are copied to the new purchases
+php artisan db:seed --class=RolePermissionSeeder   # new permissions, keeps your own role changes
+php artisan optimize:clear
+```
+
+* **Home** (`/`) – "Your work today" and big buttons. Every page is reached from there: `App\Support\Menu` is the only menu list,
+  `TodoService` finds the work of the person. The dashboard with charts is under Reports (`/analytics`).
+* **Company** – the name on top comes from the companies in the data, *Change company* switches it.
+* **Hindi / English** – button on top, remembered for each user. The pages are written in simple English and `TranslatePage`
+  replaces the texts found in `lang/hi_screens.php`; add a line there to translate one more. Reports, PDF and some admin pages are in English.
+* **Tools** (`/tools`) – count, give, take back, lost or broken with the reason. *Missing tools* shows what is short, why, and who has not returned.
+  Start with *Count the tools*.
+* **Purchase** (`/purchases`) – ask → quotations → approve → order → received. Quotations are shown side by side with the lowest price.
+  A reason is needed when the lowest is not chosen; the approval limit of the role applies and nobody approves their own.
+  Received tools and spare parts are added to the store.
+* **Daily registers** (`/registers`) – AC / AHU / ECU and other machines per shift, CCTV per day: Working, Off or Problem, and a month view.
+* **Meeting notes (MOM)** (`/meetings`) – for a new machine, an AMC or anything else, with who will do what by when.
+* **AMC** – supplier, visits done and missed, repairs and meeting notes on one page.
+* **What machines need** (`/machine-needs`) – stopped, low efficiency, repeated breakdowns, late service and short spare parts for each machine.
+* **Reports** – missing tools, tool book, daily register, purchase status.
+
+## 18. Change log
+
+* **v2.0 (Dec 2026)** – see section 17.
 
 * **v1.3 (Dec 2026)** – see section 16.
 

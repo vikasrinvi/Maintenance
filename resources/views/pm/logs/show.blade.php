@@ -8,12 +8,12 @@
     <div class="col-xl-8">
         <div class="card"><div class="card-body">
             <dl class="detail-list">
-                <dt>Asset</dt><dd><a href="{{ route('assets.show', $log->asset) }}">{{ $log->asset->asset_code }} – {{ $log->asset->name }}</a></dd>
+                <dt>Machine</dt><dd><a href="{{ route('assets.show', $log->asset) }}">{{ $log->asset->asset_code }} – {{ $log->asset->name }}</a></dd>
                 <dt>Plan</dt><dd><a href="{{ route('pm.plans.show', $log->plan) }}">{{ $log->plan->plan_no }} – {{ $log->plan->name }}</a></dd>
                 <dt>Completed</dt><dd>{{ show_date($log->completed_date) }} by {{ $log->completer->name }}</dd>
                 <dt>Running Hours</dt><dd>{{ $log->running_hours_at_completion + 0 }} hrs</dd>
                 <dt>Duration / Cost</dt><dd>{{ $log->duration_hours + 0 }} hrs / {{ money($log->actual_cost) }}</dd>
-                <dt>Work Order</dt><dd>@if($log->workOrder)<a href="{{ route('work-orders.show', $log->workOrder) }}">{{ $log->workOrder->wo_no }}</a>@else - @endif</dd>
+                <dt>Repair job</dt><dd>@if($log->workOrder)<a href="{{ route('work-orders.show', $log->workOrder) }}">{{ $log->workOrder->wo_no }}</a>@else - @endif</dd>
             </dl>
             @if($log->observations)<p class="small"><strong>Observations:</strong> {{ $log->observations }}</p>@endif
             @if($log->remarks)<p class="small text-muted mb-0"><strong>Remarks:</strong> {{ $log->remarks }}</p>@endif

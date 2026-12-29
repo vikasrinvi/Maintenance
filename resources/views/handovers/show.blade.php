@@ -13,7 +13,7 @@
             <dt>Handed Over By</dt><dd>{{ $handover->handedOverBy->name }} · {{ show_datetime($handover->created_at) }}</dd>
             <dt>Received By</dt><dd>{{ $handover->receivedBy?->name ?? '-' }} {{ $handover->acknowledged_at ? '· ' . show_datetime($handover->acknowledged_at) : '' }}</dd>
         </dl>
-        @foreach(['pending_work_orders' => 'Pending Work Orders', 'breakdown_status' => 'Breakdown Status', 'machines_under_observation' => 'Machines Under Observation', 'temporary_repairs' => 'Temporary Repairs', 'safety_issues' => 'Safety Issues', 'spare_shortage' => 'Spare Parts Shortage', 'instructions' => 'Important Instructions', 'remarks' => 'Remarks'] as $field => $label)
+        @foreach(['pending_work_orders' => 'Pending Repair jobs', 'breakdown_status' => 'Breakdown Status', 'machines_under_observation' => 'Machines Under Observation', 'temporary_repairs' => 'Temporary Repairs', 'safety_issues' => 'Safety Issues', 'spare_shortage' => 'Spare Parts Shortage', 'instructions' => 'Important Instructions', 'remarks' => 'Remarks'] as $field => $label)
         @if($handover->$field)<div class="mb-2"><strong class="small text-muted text-uppercase">{{ $label }}</strong><div class="border rounded p-2 bg-light small" style="white-space:pre-line">{{ $handover->$field }}</div></div>@endif
         @endforeach
         @if($handover->acknowledgement_remarks)<div class="alert alert-success small mb-0"><strong>Acknowledgement:</strong> {{ $handover->acknowledgement_remarks }}</div>@endif

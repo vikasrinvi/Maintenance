@@ -61,6 +61,8 @@ class Attachment extends Model
             'SafetyPermit'    => $user->hasPermission('pm.safety.view'),
             'DailyLog'        => $user->hasPermission('pm.logs.view'),
             'AmcContract'     => $user->hasPermission('pm.amc.view'),
+            'Purchase', 'PurchaseQuote' => $user->hasPermission('pm.purchase.view') && $owner,
+            'Meeting'         => $user->hasPermission('pm.meetings.view') && $owner,
             'Compliance', 'ComplianceRecord', 'Calibration', 'CalibrationRecord' => $user->hasPermission('pm.compliance.view'),
             default           => $user->isSuperAdmin(),
         };

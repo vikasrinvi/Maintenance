@@ -1,7 +1,7 @@
 @extends('layouts.app')
-@section('title', 'Home')
+@section('title', 'Charts')
+@section('page-title', 'Charts')
 @section('content')
-@include('partials.shortcuts')
 @include('dashboard._bar')
 @php
 $report = fn ($name) => auth()->user()->hasPermission('pm.reports.view') ? route('reports.show', ['report' => $name, 'from' => $from, 'to' => $to] + array_filter(['department_id' => $departmentId])) : null;

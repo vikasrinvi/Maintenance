@@ -2,7 +2,7 @@
 @php $keep = array_filter(['department_id' => $locked ? null : $departmentId] + ($period === 'custom' ? ['from' => $from, 'to' => $to] : ['period' => $period])); @endphp
 <div class="dash-bar">
     <nav class="dash-tabs" aria-label="Dashboard pages">
-        @foreach(\App\Http\Controllers\DashboardController::VIEWS as $k => $v)<a href="{{ route('dashboard', ['view' => $k] + $keep) }}" @class(['active' => $view === $k]) @if($view === $k) aria-current="page" @endif>{{ $v }}</a>@endforeach
+        @foreach(\App\Http\Controllers\DashboardController::VIEWS as $k => $v)<a href="{{ route('analytics', ['view' => $k] + $keep) }}" @class(['active' => $view === $k]) @if($view === $k) aria-current="page" @endif>{{ $v }}</a>@endforeach
     </nav>
     <form method="GET" class="d-flex flex-wrap gap-2">
         <input type="hidden" name="view" value="{{ $view }}">

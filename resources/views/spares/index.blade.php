@@ -1,6 +1,6 @@
 @extends('layouts.app')
 @section('title', 'Spare Parts')
-@section('page-title', 'Spare Parts Master')
+@section('page-title', 'Spare parts')
 @section('breadcrumb')<li class="breadcrumb-item active">Spares</li>@endsection
 @section('page-actions')
 <a href="{{ route('stock.ledger') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-journal-text me-1"></i> Ledger</a>
@@ -14,7 +14,7 @@
     <div class="col-md-2 d-flex gap-1"><button class="btn btn-primary"><i class="bi bi-search"></i></button><a href="{{ route('spares.index') }}" class="btn btn-light"><i class="bi bi-x"></i></a></div>
 </form>
 <div class="card"><div class="table-responsive"><table class="table table-hover mb-0">
-    <thead><tr><th>Code</th><th>Spare Part</th><th>Category</th><th>UoM</th><th class="text-end">Stock</th><th class="text-end">Min / Reorder</th><th class="text-end">Unit Cost</th><th>Location</th><th>Vendor</th><th></th></tr></thead>
+    <thead><tr><th>Code</th><th>Spare Part</th><th>Category</th><th>UoM</th><th class="text-end">Stock</th><th class="text-end">Min / Reorder</th><th class="text-end">Unit Cost</th><th>Location</th><th>Supplier</th><th></th></tr></thead>
     <tbody>@forelse($spares as $s)
     <tr class="{{ $s->isLowStock() ? 'table-warning' : '' }}">
         <td><a href="{{ route('spares.show', $s) }}" class="fw-semibold">{{ $s->code }}</a></td>

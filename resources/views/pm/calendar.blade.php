@@ -1,6 +1,6 @@
 @extends('layouts.app')
 @section('title', 'PM Calendar')
-@section('page-title', 'Preventive Maintenance Calendar')
+@section('page-title', 'Service calendar')
 @section('breadcrumb')<li class="breadcrumb-item"><a href="{{ route('pm.plans.index') }}">PM Plans</a></li><li class="breadcrumb-item active">Calendar</li>@endsection
 @section('content')
 <div class="d-flex align-items-center gap-2 mb-2">
