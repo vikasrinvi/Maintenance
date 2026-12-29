@@ -35,6 +35,7 @@ use App\Http\Controllers\ProductionLogController;
 use App\Http\Controllers\PurchaseRequestController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SafetyPermitController;
+use App\Http\Controllers\SearchController;
 use App\Http\Controllers\ShiftHandoverController;
 use App\Http\Controllers\SpareController;
 use App\Http\Controllers\StockController;
@@ -64,11 +65,12 @@ Route::post('logout', [LoginController::class, 'logout'])->middleware('auth')->n
 
 Route::middleware('auth')->group(function () {
 
-    Route::get('/', [DashboardController::class, 'index'])->name('dashboard')->middleware('permission:pm.dashboard.view');
+    Route::get('/', DashboardController::class)->name('dashboard')->middleware('permission:pm.dashboard.view');
 
     Route::get('profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('profile', [ProfileController::class, 'update'])->name('profile.update');
 
+    Route::get('search', SearchController::class)->name('search');
     Route::post('entity', EntitySwitchController::class)->name('entity.switch');
 
     // Notifications (every logged in user)
@@ -348,6 +350,8 @@ Route::middleware('auth')->group(function () {
             Route::resource('log-types', LogTypeController::class)->except(['show']);
             Route::get('erp', [ErpController::class, 'index'])->name('erp.index');
             Route::post('erp/sync', [ErpController::class, 'sync'])->name('erp.sync');
+            Route::post('erp/demo', [ErpController::class, 'loadDemo'])->name('erp.demo');
+            Route::delete('erp/demo', [ErpController::class, 'clearDemo'])->name('erp.demo.clear');
             Route::post('erp/companies', [ErpController::class, 'storeEntity'])->name('erp.companies.store');
             Route::get('settings', [SettingController::class, 'edit'])->name('settings.edit');
             Route::put('settings', [SettingController::class, 'update'])->name('settings.update');

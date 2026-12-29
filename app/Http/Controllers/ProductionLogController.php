@@ -43,7 +43,9 @@ class ProductionLogController extends Controller
         return view('production.index', [
             'running'     => CapacityLog::with(['asset.department', 'process', 'operator'])->where('is_running', true)
                 ->when($limit !== null, fn ($q) => $q->whereHas('asset', fn ($a) => $a->where('department_id', $limit)))
-                ->when($f['department_id'], fn ($q, $v) => $q->whereHas('asset', fn ($a) => $a->where('department_id', $v)))->orderBy('started_at')->get(),
+                ->when($f['department_id'], fn ($q, $v) => $q->whereHas('asset', fn ($a) => $a->where('department_id', $v)))->orderBy('started_at')->get()
+                // The ones that should be finished first
+                ->sortByDesc(fn ($r) => $r->capacity_hours > 0 ? $r->started_at->diffInMinutes(now()) / $r->capacity_hours : 0)->values(),
             'logs'        => $page,
             'summary'     => $efficiency->measure($all, (float) $efficiency->downtime($f)->sum('downtime_hours')),
             'f'           => $f,

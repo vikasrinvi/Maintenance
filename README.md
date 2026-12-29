@@ -28,7 +28,8 @@ spare parts, daily plant logs, AMC contracts, statutory compliance and calibrati
 13. [How to extend](#13-how-to-extend)
 14. [Version 1.1](#14-version-11--tracking-efficiency-and-roles)
 15. [Version 1.2](#15-version-12--two-companies-processes-and-own-reports)
-16. [Change log](#16-change-log)
+16. [Version 1.3](#16-version-13--dashboard-demo-data-and-easier-screens)
+17. [Change log](#17-change-log)
 
 ---
 
@@ -474,9 +475,30 @@ A read-only MySQL user is enough for the ERP database.
 * **Standard time** – set per process (Production → Department Processes) or on the machine. *Efficiency* needs it. *Capacity used* (output ÷ machine capacity) does not.
 * **Comparison** – each machine against the period before it, plus company-wise and process-wise reports.
 * **Build a report** – choose data, columns, summary and filters; view, export to Excel / PDF, save and share. To offer another field, add one line to `ReportBuilder::datasets()`.
-* **Theme** – top menu and colours of the main ERP.
 
-## 16. Change log
+## 16. Version 1.3 – dashboard, demo data and easier screens
+
+* **Theme** – same as the main ERP: green bar with the company name, white menu row, Tabler colours (`public/css/app.css`, `:root`).
+* **Dashboard** – three pages: Overview, Machine efficiency and Maintenance. Each number is compared with the period before.
+  "What needs your attention" says in plain words what changed (`DashboardController::insights()`).
+* **Easier** – shortcuts on the home page, daily work directly in the menu, short forms with *More details*, a search box
+  in every long list and one for machines, request and work order numbers in the top bar.
+* **Demo data** – sample work on the machines that are already in the app, to show the software:
+
+```bash
+php artisan migrate --seed      # with SEED_DEMO_DATA=false
+php artisan erp:sync            # your machines
+php artisan demo:showcase       # seven months of sample runs, requests, services and stock
+php artisan demo:clear          # remove it before real work starts
+```
+
+  Also under *Settings → Companies and ERP data* for a Super Admin. The app shows a "Demo data" note while it is loaded, and
+  never adds or removes anything once real work has been entered without it. The standard times it uses are samples too.
+  With `APP_ENV=production` the demo logins get random passwords.
+
+## 17. Change log
+
+* **v1.3 (Dec 2026)** – see section 16.
 
 * **v1.2 (Dec 2026)** – see section 15.
 

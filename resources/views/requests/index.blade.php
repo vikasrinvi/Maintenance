@@ -1,8 +1,8 @@
 @extends('layouts.app')
 @section('title', 'Maintenance Requests')
-@section('page-title', 'Maintenance Requests / Complaints')
+@section('page-title', 'Requests')
 @section('breadcrumb')<li class="breadcrumb-item active">Requests</li>@endsection
-@section('page-actions')@can('pm.requests.create')<a href="{{ route('requests.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> Raise Request</a>@endcan @endsection
+@section('page-actions')@can('pm.requests.create')<a href="{{ route('requests.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> New request</a>@endcan @endsection
 
 @section('content')
 <form class="filter-bar row g-2 align-items-end" method="GET">

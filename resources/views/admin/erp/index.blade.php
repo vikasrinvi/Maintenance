@@ -18,6 +18,20 @@
         <p>Companies, departments, designations and machines are copied from the ERP database <code>{{ config('database.connections.erp.database') }}</code>. The ERP itself is never changed.</p>
         <p class="small text-muted">{{ $fromErp }} machines came from the ERP. Capacity you correct here is kept when you copy again.</p>
         <form method="POST" action="{{ route('admin.erp.sync') }}">@csrf<button class="btn btn-primary">Copy now</button></form>
-    </div></div></div>
+    </div></div>
+    @if(auth()->user()->isSuperAdmin())
+    <div class="card" id="demo"><div class="card-header">Demo data</div><div class="card-body">
+        @error('demo')<div class="alert alert-danger">{{ $message }}</div>@enderror
+        @if(\App\Services\Demo\ShowcaseService::active())
+        <p>Sample work is loaded. Remove it before you start real work.</p>
+        <p class="small text-muted">This also removes requests, runs and stock typed in since. Machines, departments, users and settings stay.</p>
+        <form method="POST" action="{{ route('admin.erp.demo.clear') }}" data-confirm="Remove all requests, work orders, runs, service plans and stock? This cannot be undone.">@csrf @method('DELETE')<button class="btn btn-danger">Remove demo data</button></form>
+        @else
+        <p>Fill the app with seven months of sample work on your own machines, to see the dashboard and reports. It takes about a minute.</p>
+        <form method="POST" action="{{ route('admin.erp.demo') }}">@csrf<button class="btn btn-light border">Load demo data</button></form>
+        @endif
+    </div></div>
+    @endif
+    </div>
 </div>
 @endsection

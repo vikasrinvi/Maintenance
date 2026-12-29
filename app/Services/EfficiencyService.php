@@ -22,6 +22,8 @@ use Illuminate\Support\Collection;
  */
 class EfficiencyService
 {
+    protected ?array $remembered = null;
+
     public const GROUPS = ['total' => 'Whole period', 'day' => 'Day', 'week' => 'Week', 'month' => 'Month', 'shift' => 'Shift'];
 
     /**
@@ -29,6 +31,26 @@ class EfficiencyService
      * can take weeks): those are shared out over the days they really ran, output included.
      */
     public function logs(array $f): Collection
+    {
+        $key = json_encode($f);
+        if ($this->remembered !== null && isset($this->remembered[$key])) {
+            return $this->remembered[$key];
+        }
+        $logs = $this->load($f);
+        if ($this->remembered !== null) {
+            $this->remembered[$key] = $logs;
+        }
+        return $logs;
+    }
+
+    /** Pages that need the same period several times read it only once. */
+    public function remember(): static
+    {
+        $this->remembered ??= [];
+        return $this;
+    }
+
+    protected function load(array $f): Collection
     {
         $from = Carbon::parse($f['from'])->startOfDay();
         $to   = Carbon::parse($f['to'])->endOfDay();
@@ -95,6 +117,8 @@ class EfficiencyService
             'capacity_used'=> $size > 0 ? round($sized->sum(fn ($l) => $l->output_quantity / $l->rated_capacity) / $size * 100, 1) : null,
             'hours'        => round($hours, 2),
             'standard'     => round($standard, 2),
+            // Hours a machine ran longer than the standard time for what it made
+            'lost'         => round(max(0, $ratedHours - $standard), 1),
             'efficiency'   => $ratedHours > 0 ? round($standard / $ratedHours * 100, 1) : null,
             'downtime'     => round($downtime, 2),
             'availability' => $hours > 0 ? round($hours / ($hours + $downtime) * 100, 1) : null,

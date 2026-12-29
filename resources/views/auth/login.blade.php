@@ -7,8 +7,8 @@
         <div class="login-brand">
             <span class="brand-icon"><i class="bi bi-gear-wide-connected"></i></span>
             <div>
-                <h1 class="h4 mb-0 fw-bold">PlantCare</h1>
-                <small class="text-muted">Plant Maintenance &amp; Operations</small>
+                <h1 class="h4 mb-0 fw-bold">Maintenance</h1>
+                <small class="text-muted">{{ setting('pm.company_name', config('app.name')) }}</small>
             </div>
         </div>
 
@@ -39,7 +39,7 @@
             <button class="btn btn-primary w-100 py-2"><i class="bi bi-box-arrow-in-right me-1"></i> Sign In</button>
         </form>
 
-        @if(config('app.env') === 'local' && config('app.seed_demo_data'))
+        @if(config('app.env') === 'local' && (config('app.seed_demo_data') || \App\Services\Demo\ShowcaseService::active()))
         <div class="demo-logins mt-4">
             <div class="text-muted small mb-2">Demo accounts (password: <code>password</code>)</div>
             <div class="d-flex flex-wrap gap-1">

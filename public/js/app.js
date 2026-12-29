@@ -96,4 +96,61 @@ document.addEventListener('DOMContentLoaded', function () {
             });
         }, 30000);
     }
+
+    // Period picker on the dashboard: a fixed period loads at once, "Choose dates" shows two date boxes
+    document.querySelectorAll('[data-period]').forEach(function (el) {
+        el.addEventListener('change', function () {
+            var dates = el.form.querySelector('[data-dates]'), own = el.value === 'custom';
+            dates.hidden = !own;
+            dates.querySelectorAll('input').forEach(function (i) { i.disabled = !own; });
+            if (!own) el.form.submit();
+        });
+    });
+
+    // Long lists (hundreds of machines) get a search box. The real select stays in place, so forms,
+    // validation and other scripts keep working. Add data-plain to leave a select alone.
+    var open = null;
+    function closePicker() { if (open) { open.panel.hidden = true; open.button.setAttribute('aria-expanded', 'false'); open = null; } }
+    document.querySelectorAll('select:not([multiple]):not([data-plain])').forEach(function (select) {
+        if (select.options.length <= 12) return;
+        var box = document.createElement('div'), button = document.createElement('button'), panel = document.createElement('div'), search = document.createElement('input'), list = document.createElement('div');
+        box.className = 'picker ' + (select.classList.contains('w-auto') ? 'w-auto' : ''); button.type = 'button'; button.className = select.className.replace('w-auto', '') + ' picker-btn'; button.setAttribute('aria-expanded', 'false');
+        panel.className = 'picker-panel'; panel.hidden = true; search.type = 'search'; search.className = 'form-control'; search.placeholder = 'Type to search…'; search.setAttribute('aria-label', 'Search the list'); list.className = 'picker-list'; list.setAttribute('role', 'listbox');
+        var name = select.getAttribute('aria-label') || (select.labels[0] ? select.labels[0].textContent : '');
+        select.parentNode.insertBefore(box, select); box.append(button, panel, select); panel.append(search, list);
+        select.classList.add('picker-real'); select.tabIndex = -1;
+        select.addEventListener('focus', function () { button.focus(); });
+        if (select.labels[0]) select.labels[0].addEventListener('click', function (e) { e.preventDefault(); button.focus(); });
+
+        function label() { var o = select.options[select.selectedIndex]; button.textContent = o ? o.text : ''; button.setAttribute('aria-label', name + ': ' + button.textContent); }
+        function fill() {
+            var words = search.value.toLowerCase().split(/\s+/).filter(Boolean), shown = 0;
+            list.replaceChildren();
+            Array.from(select.options).forEach(function (o) {
+                var text = o.text.toLowerCase();
+                if (o.hidden || shown >= 100 || !words.every(function (w) { return text.indexOf(w) >= 0; })) return;
+                var item = document.createElement('button'); item.type = 'button'; item.textContent = o.text; item.setAttribute('role', 'option'); item.setAttribute('aria-selected', o.selected); if (o.selected) item.className = 'on';
+                item.addEventListener('click', function () { select.value = o.value; closePicker(); button.focus(); select.dispatchEvent(new Event('change', { bubbles: true })); });
+                list.append(item); shown++;
+            });
+            if (!shown) { var none = document.createElement('p'); none.textContent = 'Nothing found'; list.append(none); }
+        }
+        button.addEventListener('click', function () {
+            var again = open && open.panel === panel; closePicker(); if (again) return;
+            search.value = ''; fill(); panel.hidden = false; button.setAttribute('aria-expanded', 'true'); open = { panel: panel, button: button }; search.focus();
+            var on = list.querySelector('.on'); if (on) list.scrollTop = on.offsetTop - 60;
+        });
+        search.addEventListener('input', fill);
+        panel.addEventListener('keydown', function (e) {
+            var items = Array.from(list.querySelectorAll('button')), at = items.indexOf(document.activeElement);
+            if (e.key === 'Escape') { closePicker(); button.focus(); }
+            else if (e.key === 'ArrowDown' && items.length) { e.preventDefault(); items[Math.min(at + 1, items.length - 1)].focus(); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); at > 0 ? items[at - 1].focus() : search.focus(); }
+            else if (e.key === 'Enter' && document.activeElement === search) { e.preventDefault(); if (items[0]) items[0].click(); }
+        });
+        // Other scripts may change the value or the list, so the label is refreshed after every change on the page
+        document.addEventListener('change', function () { setTimeout(label, 0); });
+        label();
+    });
+    document.addEventListener('click', function (e) { if (open && !e.target.closest('.picker')) closePicker(); });
 });

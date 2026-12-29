@@ -50,7 +50,7 @@ class MaintenanceRequestController extends Controller
         // Employees see their own requests, department heads their department, the maintenance team everything
         $query->visibleTo($user);
 
-        $requests = $query->orderByRaw("FIELD(priority,'critical','high','medium','low')")->latest('request_date')->paginate(20)->withQueryString();
+        $requests = $query->orderByRaw("status IN ('closed','cancelled','rejected')")->orderByRaw("FIELD(priority,'critical','high','medium','low')")->latest('request_date')->paginate(20)->withQueryString();
 
         return view('requests.index', [
             'requests'    => $requests,

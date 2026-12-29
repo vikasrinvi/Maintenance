@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Asset;
 use App\Models\Entity;
+use App\Services\Demo\ShowcaseService;
 use App\Services\Erp\ErpSyncService;
 use Illuminate\Http\Request;
 
@@ -28,6 +29,29 @@ class ErpController extends Controller
             return back()->withErrors(['erp' => 'The ERP database could not be read. Please check ERP_DB_DATABASE, ERP_DB_USERNAME and ERP_DB_PASSWORD in the .env file.']);
         }
         return back()->with('erp', $result);
+    }
+
+    /** Sample work on the machines, to show or try the software. */
+    public function loadDemo(Request $request, ShowcaseService $demo)
+    {
+        abort_unless($request->user()->isSuperAdmin(), 403, 'Only a Super Admin can load demo data.');
+        try {
+            $demo->run();
+        } catch (\RuntimeException $e) {
+            return back()->withErrors(['demo' => $e->getMessage()]);
+        }
+        flash_toast('success', 'Demo data is ready.');
+        return redirect()->route('dashboard');
+    }
+
+    public function clearDemo(Request $request, ShowcaseService $demo)
+    {
+        abort_unless($request->user()->isSuperAdmin(), 403, 'Only a Super Admin can remove demo data.');
+        // Never empties the tables of an app in real use
+        abort_unless(ShowcaseService::active(), 404);
+        $demo->clear();
+        flash_toast('success', 'Demo data removed. You can start with real work.');
+        return back();
     }
 
     public function storeEntity(Request $request)

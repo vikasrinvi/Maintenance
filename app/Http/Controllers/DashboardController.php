@@ -9,7 +9,6 @@ use App\Models\CapacityLog;
 use App\Models\Compliance;
 use App\Models\Department;
 use App\Models\MaintenanceRequest;
-use App\Models\Plant;
 use App\Models\PmLog;
 use App\Models\PmPlan;
 use App\Models\Spare;
@@ -19,153 +18,337 @@ use App\Services\EfficiencyService;
 use App\Services\RequestTrackingService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 
+/**
+ * Home page. People with analytics rights get three short pages (overview, efficiency, maintenance),
+ * each compared with the period before. Everyone else gets "My work".
+ */
 class DashboardController extends Controller
 {
-    public function index(Request $request, EfficiencyService $efficiency)
+    public const VIEWS = ['overview' => 'Overview', 'efficiency' => 'Machine efficiency', 'maintenance' => 'Maintenance'];
+
+    public const PERIODS = ['30d' => 'Last 30 days', '3m' => 'Last 3 months', '6m' => 'Last 6 months', '12m' => 'Last 12 months'];
+
+    protected EfficiencyService $efficiency;
+    protected ?int $limit;
+    protected ?int $departmentId;
+    protected ?Collection $assetIds = null;
+
+    public function __invoke(Request $request, EfficiencyService $efficiency)
     {
-        // Employees, operators and technicians get their own work instead of plant figures
         if (!$request->user()->hasPermission('pm.dashboard.analytics')) {
             return $this->personal($request);
         }
+        $request->validate(['from' => 'nullable|date', 'to' => 'nullable|date|after_or_equal:from', 'department_id' => 'nullable|integer']);
 
-        $request->validate(['from' => 'nullable|date', 'to' => 'nullable|date']);
-        $limit = $request->user()->departmentLimit(); // department heads: own department only
-        $from = $request->input('from') ?: now()->subMonths(5)->startOfMonth()->toDateString();
-        $to   = $request->input('to') ?: now()->toDateString();
-        $departmentId = $limit ?? $request->input('department_id');
-        $plantId      = $request->input('plant_id');
-        $scoped = $limit !== null || $departmentId || $plantId;
+        $this->efficiency   = $efficiency->remember();
+        $this->limit        = $request->user()->departmentLimit(); // department heads: own department only
+        $this->departmentId = $this->limit ?? ($request->integer('department_id') ?: null);
 
-        $assetFilter = function ($q) use ($departmentId, $plantId, $limit) {
-            if ($departmentId || $limit !== null) {
-                $q->where('department_id', $departmentId);
-            }
-            if ($plantId) {
-                $q->where('plant_id', $plantId);
-            }
+        // ---------------- Period, and the one of the same length before it
+        $period = $request->input('from') || $request->input('to') ? 'custom' : (isset(self::PERIODS[$request->period]) ? $request->period : '3m');
+        $to   = Carbon::parse($period === 'custom' && $request->input('to') ? $request->input('to') : today());
+        $from = match ($period) {
+            '30d'    => today()->subDays(29),
+            '3m'     => today()->subMonthsNoOverflow(3)->addDay(),
+            '6m'     => today()->subMonthsNoOverflow(6)->addDay(),
+            '12m'    => today()->subMonthsNoOverflow(12)->addDay(),
+            'custom' => Carbon::parse($request->input('from') ?: $to->copy()->subMonthsNoOverflow(3)),
         };
-        $assetIds = Asset::where($assetFilter)->pluck('id');
-        $byAsset  = function ($q) use ($scoped, $assetIds, $departmentId, $plantId, $limit) {
-            // Requests and work orders have their own department, so the ones without a machine count too
-            if (($departmentId || $limit !== null) && !$plantId && in_array($q->getModel()::class, [MaintenanceRequest::class, WorkOrder::class])) {
-                return $q->where($q->getModel()->qualifyColumn('department_id'), $departmentId);
-            }
-            return $scoped ? $q->whereIn('asset_id', $assetIds) : $q;
-        };
-        $range    = [$from . ' 00:00:00', $to . ' 23:59:59'];
-        $dueSoon  = (int) setting('pm.due_soon_days', 30);
+        $days = $from->diffInDays($to) + 1;
+        $f = $this->filter($from, $to);
+        $before = $this->filter($from->copy()->subDays($days), $from->copy()->subDay());
+        $group = $days <= 31 ? 'day' : ($days <= 130 ? 'week' : 'month');
 
-        $cards = [
-            'total_assets'       => $assetIds->count(),
-            'breakdown_assets'   => Asset::where($assetFilter)->where('status', 'breakdown')->count(),
-            'open_requests'      => $byAsset(MaintenanceRequest::query())->whereNotIn('status', ['closed', 'cancelled', 'rejected'])->count(),
-            'open_work_orders'   => $byAsset(WorkOrder::query())->whereNotIn('status', ['closed', 'cancelled'])->count(),
-            'overdue_work_orders'=> $byAsset(WorkOrder::query())->whereNotIn('status', ['closed', 'cancelled'])->whereDate('planned_end', '<', today())->count(),
-            'pm_due'             => $byAsset(PmPlan::query())->where('is_active', true)->whereBetween('next_due_date', [today(), today()->addDays(7)])->count(),
-            'pm_overdue'         => $byAsset(PmPlan::query())->where('is_active', true)->whereDate('next_due_date', '<', today())->count(),
-            'low_stock'          => Spare::where('is_active', true)->whereColumn('current_stock', '<=', 'reorder_level')->count(),
-            'amc_expiring'       => AmcContract::where('status', 'active')->whereBetween('end_date', [today(), today()->addDays($dueSoon)])->count(),
-            'compliance_due'     => $byAsset(Compliance::query())->whereIn('status', ['due_soon', 'overdue'])->count(),
-            'calibration_overdue'=> $byAsset(Calibration::query())->where('status', 'overdue')->count(),
+        $view = isset(self::VIEWS[$request->view]) ? $request->view : 'overview';
+        $data = match ($view) {
+            'overview'    => $this->overview($f, $before, $group),
+            'efficiency'  => $this->machines($f, $before),
+            'maintenance' => $this->maintenance($f, $before, $group),
+        };
+
+        return view('dashboard.' . $view, $data + [
+            'view' => $view, 'period' => $period, 'from' => $f['from'], 'to' => $f['to'], 'group' => $group,
+            'departmentId' => $this->departmentId, 'locked' => $this->limit !== null, 'target' => $this->target(),
+            // Only departments that have machines; an ERP can have dozens of others
+            'departments' => Department::whereIn('id', Asset::whereNotNull('department_id')->distinct()->pluck('department_id'))->orWhere('id', $this->departmentId)->orderBy('name')->get(),
+        ]);
+    }
+
+    // ------------------------------------------------------------------ Overview
+
+    protected function overview(array $f, array $before, string $group): array
+    {
+        $now = $this->figures($f);
+        $old = $this->earlier($before, $this->figures($before));
+        $buckets = $this->buckets($f, $group);
+        $logs = $this->efficiency->logs($f);
+        $measure = $this->measureKey($logs);
+        $byBucket = $logs->groupBy(fn ($l) => $this->efficiency->period($l->log_date, $group))->map(fn ($g) => $this->efficiency->measure($g));
+
+        // Same position in the period before, for the dashed line
+        $oldBuckets = array_keys($this->buckets($before, $group));
+        $oldByBucket = $this->efficiency->logs($before)->groupBy(fn ($l) => $this->efficiency->period($l->log_date, $group))->map(fn ($g) => $this->efficiency->measure($g)[$measure]);
+        $offset = count($oldBuckets) - count($buckets);
+
+        $series = [
+            'efficiency' => array_map(fn ($k) => $byBucket[$k][$measure] ?? null, array_keys($buckets)),
+            'lost'       => array_map(fn ($k) => $byBucket[$k]['lost'] ?? null, array_keys($buckets)),
+            'breakdowns' => $this->perBucket($this->breakdowns($f)->get(['id', 'request_date']), 'request_date', $buckets, $group),
+            'downtime'   => $this->perBucket($this->closedOrders($f)->get(['id', 'closed_at', 'downtime_hours']), 'closed_at', $buckets, $group, 'downtime_hours'),
+            'cost'       => $this->perBucket($this->closedOrders($f)->get(['id', 'closed_at', 'actual_cost']), 'closed_at', $buckets, $group, 'actual_cost'),
         ];
 
-        // ---------------- Machine performance
-        $f = ['from' => $from, 'to' => $to, 'department_id' => $departmentId, 'plant_id' => $plantId];
-        if ($limit === 0) {
-            $f['asset_id'] = -1;
+        $compare = $this->efficiency->compare($f);
+        $departments = $this->efficiency->byDepartment($f)->filter(fn ($d) => $d[$measure] !== null)->sortByDesc($measure)->values();
+        $running = $this->running();
+
+        return [
+            'now' => $now, 'old' => $old, 'measure' => $measure, 'series' => $series,
+            'trend' => ['labels' => array_values($buckets), 'now' => $series['efficiency'], 'before' => array_map(fn ($i) => $oldByBucket[$oldBuckets[$i + $offset] ?? ''] ?? null, array_keys(array_values($buckets)))],
+            'departmentRows' => $departments,
+            'running'  => $running,
+            'pipeline' => $this->pipeline(),
+            'insights' => $this->insights($now, $old, $compare, $departments, $running, $measure, $f),
+        ];
+    }
+
+    /** The headline numbers of one period. */
+    protected function figures(array $f): array
+    {
+        $logs = $this->efficiency->logs($f);
+        $m = $this->efficiency->measure($logs, (float) $this->efficiency->downtime($f)->sum('downtime_hours'));
+        $pm = $this->pmOnTime($f);
+        return $m + ['breakdowns' => $this->breakdowns($f)->count(), 'cost' => (float) $this->closedOrders($f)->sum('actual_cost'), 'pm_on_time' => $pm['percent'], 'pm_done' => $pm['done']];
+    }
+
+    /** What a manager should look at, in plain words, most important first. */
+    protected function insights(array $now, array $old, Collection $compare, Collection $departments, Collection $running, string $measure, array $f): array
+    {
+        $user = auth()->user();
+        $out = [];
+        $label = $measure === 'efficiency' ? 'Efficiency' : 'Capacity used';
+        $report = fn (string $name, array $more = []) => $user->hasPermission('pm.reports.view') ? route('reports.show', ['report' => $name, 'from' => $f['from'], 'to' => $f['to']] + $more) : null;
+
+        if ($now[$measure] !== null && $old[$measure] !== null && abs($d = round($now[$measure] - $old[$measure], 1)) >= 0.5) {
+            $out[] = [$d > 0 ? 'good' : 'bad', "{$label} went " . ($d > 0 ? 'up' : 'down') . ' ' . abs($d) . " points to {$now[$measure]}%.", $report('efficiency-comparison')];
         }
-        $logs    = $efficiency->logs($f);
-        $overall = $efficiency->measure($logs, (float) $efficiency->downtime($f)->sum('downtime_hours'));
-        $target  = (float) setting('pm.efficiency_target', 85);
+        $worse = $compare->filter(fn ($r) => $r['change'] !== null && $r['change'] <= -8);
+        if ($worse->isNotEmpty()) {
+            $w = $worse->first();
+            $more = $worse->count() - 1;
+            $out[] = ['bad', $w['asset']->name . ' is ' . abs($w['change']) . ' points lower than before' . ($more ? ", and {$more} other machine" . ($more > 1 ? 's are' : ' is') . ' falling too.' : '.'), $report('efficiency-comparison')];
+        }
+        $repeat = $this->breakdowns($f)->whereNotNull('asset_id')->selectRaw('asset_id, COUNT(*) as n')->groupBy('asset_id')->orderByDesc('n')->first();
+        if ($repeat && $repeat->n >= 2 && ($asset = Asset::find($repeat->asset_id))) {
+            $out[] = ['bad', "{$asset->name} broke down {$repeat->n} times. Check it before it stops again.", $user->hasPermission('pm.assets.view') ? route('assets.show', $asset) : null];
+        }
+        $waiting = $this->scoped(MaintenanceRequest::query())->where('status', 'approval_pending');
+        if ($n = (clone $waiting)->count()) {
+            $oldest = Carbon::parse((clone $waiting)->min('stage_changed_at'));
+            $out[] = ['warn', $n . ' request' . ($n > 1 ? 's wait' : ' waits') . ' for budget approval, the oldest for ' . RequestTrackingService::human((int) $oldest->diffInMinutes(now())) . '.', $user->hasPermission('pm.requests.view') ? route('requests.index', ['stage' => 'approval_pending']) : null];
+        }
+        if ($n = $this->plans()->whereDate('next_due_date', '<', today())->count()) {
+            $out[] = ['warn', $n . ' planned service' . ($n > 1 ? 's are' : ' is') . ' overdue.', $user->hasPermission('pm.pm.view') ? route('pm.plans.index', ['due' => 'overdue']) : null];
+        }
+        $late = $running->filter(fn ($r) => $r->capacity_hours > 0 && $r->started_at->diffInMinutes(now()) > $r->capacity_hours * 60);
+        if ($late->isNotEmpty()) {
+            $out[] = ['warn', $late->count() . ' running batch' . ($late->count() > 1 ? 'es have' : ' has') . ' passed the standard time.', $user->hasPermission('pm.production.view') ? route('production.index') : null];
+        }
+        if ($user->hasPermission('pm.stock.view') && ($n = Spare::where('is_active', true)->whereColumn('current_stock', '<=', 'reorder_level')->count())) {
+            $out[] = ['warn', $n . ' spare part' . ($n > 1 ? 's are' : ' is') . ' low in stock.', route('spares.index', ['low' => 1])];
+        }
+        $last = $departments->count() > 1 ? $departments->last() : null;
+        if ($last && $measure === 'efficiency' && $last['efficiency'] < $this->target()) {
+            $out[] = ['warn', "{$last['department']} has the lowest efficiency, {$last['efficiency']}%.", $report('department-efficiency')];
+        }
+        return array_slice($out, 0, 6);
+    }
 
-        $reliability = $efficiency->reliability($f);
-        $failures = $reliability->sum('breakdowns');
-        $repairs  = $reliability->sum('repairs');
+    // ------------------------------------------------------------------ Efficiency
 
-        $closed = $byAsset(MaintenanceRequest::query())->where('status', 'closed')->whereBetween('closed_at', $range)->get(['created_at', 'closed_at']);
-        $pmLogs = $byAsset(PmLog::query())->with('schedule')->whereBetween('completed_date', [$from, $to])->get()->filter(fn ($l) => $l->schedule?->due_date);
-        $onTime = $pmLogs->filter(fn ($l) => $l->completed_date->lte($l->schedule->due_date->copy()->addDays(3)))->count();
+    protected function machines(array $f, array $before): array
+    {
+        $logs = $this->efficiency->logs($f);
+        $measure = $this->measureKey($logs);
+        $months = $this->buckets($f, 'month');
+        $heat = $logs->filter(fn ($l) => $l->asset)->groupBy(fn ($l) => $l->asset->department?->name ?? 'No department')->sortKeys()
+            ->map(fn ($g) => $g->groupBy(fn ($l) => $l->log_date->format('Y-m'))->map(fn ($m) => $this->efficiency->measure($m)[$measure]));
 
-        $kpi = [
-            'efficiency'   => $overall['efficiency'],
-            'hours'        => $overall['hours'],
-            'downtime'     => $overall['downtime'],
-            'availability' => $overall['availability'],
-            'mtbf'         => $failures ? round($reliability->sum('hours') / $failures, 1) : null,
-            'mttr'         => $repairs ? round($reliability->sum('repair_hours') / $repairs, 1) : null,
-            'turnaround'   => $closed->isNotEmpty() ? (int) $closed->avg(fn ($r) => $r->created_at->diffInMinutes($r->closed_at, true)) : null,
-            'pm_on_time'   => $pmLogs->isNotEmpty() ? round($onTime / $pmLogs->count() * 100, 1) : null,
+        $compare = $this->efficiency->compare($f)->filter(fn ($r) => ($r['now'][$measure] ?? null) !== null);
+        $ranked = $compare->sortByDesc(fn ($r) => $r['now'][$measure])->values();
+        $reasons = $logs->unique('id')->filter(fn ($l) => $l->stop_reason && !in_array($l->stop_reason, ['completed', 'shift_end']))->countBy('stop_reason')->sortDesc();
+
+        return [
+            'now' => $this->efficiency->measure($logs, (float) $this->efficiency->downtime($f)->sum('downtime_hours')),
+            'old' => $this->earlier($before, $this->efficiency->measure($this->efficiency->logs($before), (float) $this->efficiency->downtime($before)->sum('downtime_hours'))),
+            'measure' => $measure, 'months' => $months, 'heat' => $heat,
+            'best'  => $ranked->take(6), 'worst' => $ranked->reverse()->take(6)->values(), 'machineCount' => $ranked->count(),
+            'lost'  => $compare->sortByDesc(fn ($r) => $r['now']['lost'])->filter(fn ($r) => $r['now']['lost'] > 0)->take(8)->mapWithKeys(fn ($r) => [$r['asset']->asset_code . ' ' . str($r['asset']->name)->limit(24) => $r['now']['lost']]),
+            'processes' => $this->efficiency->byProcess($f)->sortByDesc('hours')->take(12),
+            'reasons'   => $reasons->mapWithKeys(fn ($n, $k) => [CapacityLog::STOP_REASONS[$k] ?? $k => $n]),
         ];
+    }
 
-        $running = CapacityLog::with(['asset', 'process'])->where('is_running', true)->when($scoped, fn ($q) => $q->whereIn('asset_id', $assetIds))->orderBy('started_at')->get();
-        $kpi['capacity_used'] = $overall['capacity_used'];
+    // ------------------------------------------------------------------ Maintenance
 
-        // Short periods are shown by day or week so the trend stays readable
-        $days = Carbon::parse($from)->diffInDays(Carbon::parse($to));
-        $group = $days <= 31 ? 'day' : ($days <= 120 ? 'week' : 'month');
-        // Machines without a standard time are compared by capacity used instead
-        $table = $efficiency->byMachine($f);
-        $measure = $table->contains(fn ($r) => $r['efficiency'] !== null) ? 'efficiency' : 'capacity_used';
-        $trend = $logs->groupBy(fn ($l) => $efficiency->period($l->log_date, $group))->sortKeys()
-            ->map(fn ($g, $p) => ['label' => $efficiency->periodLabel($p, $group), 'value' => $efficiency->measure($g)[$measure]])->values();
-        $machines = $table->filter(fn ($r) => $r[$measure] !== null)->sortBy($measure)->take(10)->values()
-            ->map(fn ($r) => ['name' => \Illuminate\Support\Str::limit($r['asset']->name, 28), 'value' => $r[$measure], 'hours' => $r['hours'], 'id' => $r['asset']->id]);
-        $byDepartment = $efficiency->byDepartment($f)->sortByDesc('hours')->values();
+    protected function maintenance(array $f, array $before, string $group): array
+    {
+        $group = $group === 'day' ? 'week' : $group;
+        $buckets = $this->buckets($f, $group);
+        $service = function (array $f) {
+            $r = $this->efficiency->reliability($f);
+            $closed = $this->scoped(MaintenanceRequest::query())->where('status', 'closed')->whereBetween('closed_at', $this->range($f))->get(['created_at', 'closed_at']);
+            return [
+                'mtbf' => $r->sum('breakdowns') ? round($r->sum('hours') / $r->sum('breakdowns'), 0) : null,
+                'mttr' => $r->sum('repairs') ? round($r->sum('repair_hours') / $r->sum('repairs'), 1) : null,
+                'closing' => $closed->isNotEmpty() ? round($closed->avg(fn ($c) => $c->created_at->diffInMinutes($c->closed_at)) / 60, 1) : null,
+                'pm' => $this->pmOnTime($f)['percent'],
+            ];
+        };
+        $top = fn ($query, string $select) => $query->selectRaw($select)->groupBy('name')->orderByDesc('total')->limit(8)->pluck('total', 'name')->map(fn ($v) => (float) $v);
+        $counts = fn () => $this->scoped(WorkOrder::query())->whereNotIn('status', ['closed', 'cancelled']);
+        $soon = (int) setting('pm.due_soon_days', 30);
 
-        // ---------------- Requests waiting at each step
-        $waiting = $byAsset(MaintenanceRequest::query())->whereNotIn('status', ['closed', 'cancelled', 'rejected', 'draft'])->get(['id', 'status', 'stage_changed_at'])
+        return [
+            'now' => $service($f), 'old' => $this->earlier($before, $service($before)),
+            'labels'     => array_values($buckets),
+            'breakdowns' => $this->perBucket($this->breakdowns($f)->get(['id', 'request_date']), 'request_date', $buckets, $group),
+            'planned'    => $this->perBucket($this->pmLogs($f), 'completed_date', $buckets, $group),
+            'costs'      => $this->perBucket($this->closedOrders($f)->get(['id', 'closed_at', 'actual_cost']), 'closed_at', $buckets, $group, 'actual_cost'),
+            'downtime'   => $top($this->closedOrders($f)->join('pm_assets', 'pm_assets.id', '=', 'pm_work_orders.asset_id')->where('downtime_hours', '>', 0), 'pm_assets.name as name, SUM(downtime_hours) as total'),
+            'problems'   => $top($this->scoped(MaintenanceRequest::query())->leftJoin('pm_categories', 'pm_categories.id', '=', 'pm_requests.problem_category_id')->whereBetween('request_date', $this->range($f)), "COALESCE(pm_categories.name, 'Not specified') as name, COUNT(*) as total"),
+            // The store is shared by all departments
+            'spares'     => $this->departmentId || $this->limit !== null ? null : $top(StockTransaction::join('pm_spares', 'pm_spares.id', '=', 'pm_stock_transactions.spare_id')->where('type', 'issue')->whereBetween('transaction_date', [$f['from'], $f['to']]), 'pm_spares.name as name, SUM(quantity) as total'),
+            'pipeline'   => $this->pipeline(),
+            'cards'      => [
+                ['Machines stopped', Asset::whereIn('id', $this->assetIds())->where('status', 'breakdown')->count(), 'pm.assets.view', route('assets.index', ['status' => 'breakdown'])],
+                ['Open work orders', $counts()->count(), 'pm.workorders.view', route('work-orders.index', ['open' => 1])],
+                ['Late work orders', $counts()->whereDate('planned_end', '<', today())->count(), 'pm.workorders.view', route('work-orders.index', ['overdue' => 1])],
+                ['Services overdue', $this->plans()->whereDate('next_due_date', '<', today())->count(), 'pm.pm.view', route('pm.plans.index', ['due' => 'overdue'])],
+                ['Services due in 7 days', $this->plans()->whereBetween('next_due_date', [today(), today()->addDays(7)])->count(), 'pm.pm.view', route('pm.plans.index', ['due' => 'upcoming'])],
+                ['Low stock', Spare::where('is_active', true)->whereColumn('current_stock', '<=', 'reorder_level')->count(), 'pm.stock.view', route('spares.index', ['low' => 1])],
+                ['Contracts ending', AmcContract::where('status', 'active')->whereBetween('end_date', [today(), today()->addDays($soon)])->count(), 'pm.amc.view', route('amc.index', ['expiring' => 1])],
+                ['Inspections due', $this->scoped(Compliance::query())->whereIn('status', ['due_soon', 'overdue'])->count(), 'pm.compliance.view', route('compliances.index', ['due' => 1])],
+                ['Calibration overdue', $this->scoped(Calibration::query())->where('status', 'overdue')->count(), 'pm.compliance.view', route('calibrations.index', ['status' => 'overdue'])],
+            ],
+            'critical' => $this->scoped(MaintenanceRequest::query())->with(['asset', 'workOrder.technician'])->whereIn('priority', ['critical', 'high'])->whereNotIn('status', ['closed', 'cancelled', 'rejected'])
+                ->orderByRaw("priority = 'critical' DESC")->orderBy('stage_changed_at')->limit(6)->get(),
+            'due' => $this->plans()->with('asset')->whereNotNull('next_due_date')->orderBy('next_due_date')->limit(6)->get(),
+        ];
+    }
+
+    // ------------------------------------------------------------------ Shared pieces
+
+    /** Work that began in the middle of the earlier period would make every total look worse now, so it is not compared. */
+    protected function earlier(array $before, array $figures): array
+    {
+        $first = collect([CapacityLog::min('log_date'), MaintenanceRequest::min('request_date')])->filter()->min();
+        $full = $first && Carbon::parse($first)->lte(Carbon::parse($before['from'])->addDays(7));
+        return $full ? $figures : array_fill_keys(array_keys($figures), null);
+    }
+
+    protected function filter(Carbon $from, Carbon $to): array
+    {
+        return ['from' => $from->toDateString(), 'to' => $to->toDateString(), 'department_id' => $this->departmentId] + ($this->limit === 0 ? ['asset_id' => -1] : []);
+    }
+
+    protected function target(): float
+    {
+        return (float) setting('pm.efficiency_target', 85);
+    }
+
+    /** Efficiency needs a standard time. Without any, capacity used is shown instead. */
+    protected function measureKey(Collection $logs): string
+    {
+        return $logs->isEmpty() || $logs->contains(fn ($l) => $l->ratedPerHour()) ? 'efficiency' : 'capacity_used';
+    }
+
+    protected function assetIds(): Collection
+    {
+        return $this->assetIds ??= Asset::when($this->departmentId || $this->limit !== null, fn ($q) => $q->where('department_id', $this->departmentId))->pluck('id');
+    }
+
+    /** Requests and work orders carry their own department, so the ones without a machine count too. */
+    protected function scoped($query)
+    {
+        if (!$this->departmentId && $this->limit === null) {
+            return $query;
+        }
+        return in_array($query->getModel()::class, [MaintenanceRequest::class, WorkOrder::class])
+            ? $query->where($query->getModel()->qualifyColumn('department_id'), $this->departmentId)
+            : $query->whereIn('asset_id', $this->assetIds());
+    }
+
+    protected function range(array $f): array
+    {
+        return [$f['from'] . ' 00:00:00', $f['to'] . ' 23:59:59'];
+    }
+
+    protected function breakdowns(array $f)
+    {
+        return $this->scoped(MaintenanceRequest::query())->where('request_type', 'breakdown')->whereNotIn('status', ['rejected', 'cancelled'])->whereBetween('request_date', $this->range($f));
+    }
+
+    protected function closedOrders(array $f)
+    {
+        return $this->scoped(WorkOrder::query())->where('pm_work_orders.status', 'closed')->whereBetween('closed_at', $this->range($f));
+    }
+
+    protected function plans()
+    {
+        return $this->scoped(PmPlan::query())->where('is_active', true);
+    }
+
+    protected function pmLogs(array $f): Collection
+    {
+        return $this->scoped(PmLog::query())->with('schedule')->whereBetween('completed_date', [$f['from'], $f['to']])->get();
+    }
+
+    protected function pmOnTime(array $f): array
+    {
+        $logs = $this->pmLogs($f)->filter(fn ($l) => $l->schedule?->due_date);
+        $good = $logs->filter(fn ($l) => $l->completed_date->lte($l->schedule->due_date->copy()->addDays(3)))->count();
+        return ['done' => $logs->count(), 'percent' => $logs->isNotEmpty() ? round($good / $logs->count() * 100) : null];
+    }
+
+    protected function running(): Collection
+    {
+        return CapacityLog::with(['asset', 'process'])->where('is_running', true)
+            ->when($this->departmentId || $this->limit !== null, fn ($q) => $q->whereIn('asset_id', $this->assetIds()))->orderBy('started_at')->get();
+    }
+
+    protected function pipeline(): Collection
+    {
+        $waiting = $this->scoped(MaintenanceRequest::query())->whereNotIn('status', ['closed', 'cancelled', 'rejected', 'draft'])->get(['id', 'status', 'stage_changed_at'])
             ->groupBy(fn ($r) => RequestTrackingService::stageFor($r->status));
-        $pipeline = collect(['inspection', 'assessment', 'approval', 'assignment', 'repair', 'verification'])->map(fn ($k) => [
-            'label'  => RequestTrackingService::STAGES[$k][0],
-            'count'  => $waiting->get($k)?->count() ?? 0,
-            'oldest' => ($oldest = $waiting->get($k)?->min('stage_changed_at')) ? RequestTrackingService::human((int) $oldest->diffInMinutes(now())) : null,
+        return collect(['inspection', 'assessment', 'approval', 'assignment', 'repair', 'verification'])->map(fn ($k) => [
+            'label'    => RequestTrackingService::STAGES[$k][0],
+            'count'    => $waiting->get($k)?->count() ?? 0,
+            'oldest'   => ($oldest = $waiting->get($k)?->min('stage_changed_at')) ? RequestTrackingService::human((int) $oldest->diffInMinutes(now())) : null,
             'statuses' => implode(',', array_keys(RequestTrackingService::STATUS_STAGE, $k)),
         ]);
+    }
 
-        // ---------------- Monthly charts
-        $months = collect();
-        for ($m = Carbon::parse($from)->startOfMonth(); $m->lte(Carbon::parse($to)); $m->addMonth()) {
-            $months->push($m->format('Y-m'));
+    /** Every day, week or month of the period, also the empty ones: key => label. */
+    protected function buckets(array $f, string $group): array
+    {
+        $out = [];
+        for ($day = Carbon::parse($f['from']), $end = Carbon::parse($f['to']); $day->lte($end); $day = $day->copy()->addDay()) {
+            $key = $this->efficiency->period($day, $group);
+            $out[$key] ??= match ($group) {
+                'month' => $day->format('M Y'),
+                default => $day->format('d M'),
+            };
         }
-        $breakdowns = $byAsset(MaintenanceRequest::query())->where('request_type', 'breakdown')->whereBetween('request_date', $range)
-            ->selectRaw("DATE_FORMAT(request_date, '%Y-%m') as ym, COUNT(*) as total")->groupBy('ym')->pluck('total', 'ym');
-        $costs = $byAsset(WorkOrder::query())->where('status', 'closed')->whereBetween('closed_at', $range)
-            ->selectRaw("DATE_FORMAT(closed_at, '%Y-%m') as ym, SUM(actual_cost) as total")->groupBy('ym')->pluck('total', 'ym');
-        $monthly = [
-            'labels'     => $months->map(fn ($m) => Carbon::parse($m . '-01')->format('M y'))->values(),
-            'breakdowns' => $months->map(fn ($m) => (int) ($breakdowns[$m] ?? 0))->values(),
-            'costs'      => $months->map(fn ($m) => (float) ($costs[$m] ?? 0))->values(),
-        ];
+        return $out;
+    }
 
-        $downtime = $byAsset(WorkOrder::query())->join('pm_assets', 'pm_assets.id', '=', 'pm_work_orders.asset_id')
-            ->where('pm_work_orders.status', 'closed')->where('downtime_hours', '>', 0)->whereBetween('closed_at', $range)
-            ->selectRaw('pm_assets.name as name, SUM(downtime_hours) as total')->groupBy('pm_assets.name')->orderByDesc('total')->limit(8)->pluck('total', 'name')->map(fn ($v) => (float) $v);
-
-        $problems = $byAsset(MaintenanceRequest::query())->leftJoin('pm_categories', 'pm_categories.id', '=', 'pm_requests.problem_category_id')
-            ->whereBetween('request_date', $range)->selectRaw("COALESCE(pm_categories.name, 'Not specified') as name, COUNT(*) as total")
-            ->groupBy('name')->orderByDesc('total')->limit(8)->pluck('total', 'name');
-
-        $spares = $scoped ? collect() : StockTransaction::join('pm_spares', 'pm_spares.id', '=', 'pm_stock_transactions.spare_id')
-            ->where('type', 'issue')->whereBetween('transaction_date', [$from, $to])
-            ->selectRaw('pm_spares.name as name, SUM(quantity) as total')->groupBy('pm_spares.name')->orderByDesc('total')->limit(8)->pluck('total', 'name')->map(fn ($v) => (float) $v);
-
-        // ---------------- Lists
-        $lists = [
-            'critical'   => $byAsset(MaintenanceRequest::query())->with(['asset', 'workOrder.technician'])->where('priority', 'critical')
-                ->whereNotIn('status', ['closed', 'cancelled', 'rejected'])->orderBy('stage_changed_at')->limit(6)->get(),
-            'overdue'    => $byAsset(WorkOrder::query())->with(['asset', 'technician'])->whereNotIn('status', ['closed', 'cancelled'])
-                ->whereDate('planned_end', '<', today())->orderBy('planned_end')->limit(6)->get(),
-            'pm'         => $byAsset(PmPlan::query())->with('asset')->where('is_active', true)->whereNotNull('next_due_date')->orderBy('next_due_date')->limit(6)->get(),
-            'compliance' => $byAsset(Compliance::query())->with('asset')->whereIn('status', ['overdue', 'due_soon'])->orderBy('next_due_date')->limit(6)->get(),
-        ];
-
-        return view('dashboard', compact('cards', 'kpi', 'running', 'target', 'trend', 'group', 'machines', 'measure', 'byDepartment', 'pipeline', 'monthly',
-            'downtime', 'problems', 'spares', 'lists', 'from', 'to', 'departmentId', 'plantId') + [
-            'locked'      => $limit !== null,
-            'departments' => Department::orderBy('name')->get(),
-            'plants'      => Plant::orderBy('name')->get(),
-        ]);
+    protected function perBucket(Collection $rows, string $date, array $buckets, string $group, ?string $sum = null): array
+    {
+        $found = $rows->groupBy(fn ($r) => $this->efficiency->period($r->{$date}, $group))->map(fn ($g) => $sum ? round((float) $g->sum($sum), 1) : $g->count());
+        return array_map(fn ($k) => $found[$k] ?? 0, array_keys($buckets));
     }
 
     /** My requests and the work orders assigned to me. */
@@ -174,11 +357,11 @@ class DashboardController extends Controller
         $user = $request->user();
         $mine = fn () => MaintenanceRequest::where('requested_by', $user->id);
 
-        return view('dashboard-personal', [
+        return view('dashboard.personal', [
             'open'     => $mine()->whereNotIn('status', ['closed', 'cancelled', 'rejected'])->count(),
             'waiting'  => $mine()->where('status', 'sent_back')->count(),
             'closed'   => $mine()->where('status', 'closed')->count(),
-            'requests' => $mine()->with(['asset', 'workOrder.technician'])->latest('request_date')->limit(10)->get(),
+            'requests' => $mine()->with(['asset', 'workOrder.technician'])->latest('request_date')->limit(8)->get(),
             'jobs'     => $user->hasPermission('pm.workorders.execute')
                 ? WorkOrder::with('asset')->where('assigned_to', $user->id)->whereNotIn('status', ['closed', 'cancelled'])->orderBy('planned_end')->limit(15)->get()
                 : null,

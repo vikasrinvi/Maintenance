@@ -1,24 +1,19 @@
 @extends('layouts.app')
 @section('title', 'Machine Running Log')
-@section('page-title', 'Machine Running Log & Efficiency')
+@section('page-title', 'Running Log')
 @section('breadcrumb')<li class="breadcrumb-item active">Machine Running Log</li>@endsection
 @section('page-actions')@can('pm.reports.view')<a href="{{ route('reports.show', ['report' => 'machine-efficiency', 'from' => $f['from'], 'to' => $f['to']] + array_filter(['department_id' => $f['department_id'], 'asset_id' => $f['asset_id']])) }}" class="btn btn-outline-primary btn-sm">Efficiency report</a>@endcan @endsection
 @section('content')
 @if($errors->any())<div class="alert alert-danger">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>@endif
-@if($running->isNotEmpty())
-<h2 class="h6">Running now ({{ $running->count() }})</h2>
-@include('production._running')
-@endif
 @can('pm.production.manage')
 @php $late = $errors->any() && old('log_date'); @endphp
-<div class="card mt-3"><div class="card-header"><ul class="nav nav-pills card-header-pills">
-    <li class="nav-item"><button class="nav-link {{ $late ? '' : 'active' }}" data-bs-toggle="pill" data-bs-target="#runStart" type="button">Start now</button></li>
+<div class="card"><div class="card-header"><ul class="nav nav-pills card-header-pills">
+    <li class="nav-item"><button class="nav-link {{ $late ? '' : 'active' }}" data-bs-toggle="pill" data-bs-target="#runStart" type="button">Start a machine</button></li>
     <li class="nav-item"><button class="nav-link {{ $late ? 'active' : '' }}" data-bs-toggle="pill" data-bs-target="#runLater" type="button">Enter a finished run</button></li>
-</ul>@can('pm.process.manage')<a href="{{ route('processes.index') }}" class="small">Processes &amp; standard times</a>@endcan</div>
+</ul>@can('pm.process.manage')<a href="{{ route('processes.index') }}" class="small">Processes and standard times</a>@endcan</div>
 <div class="card-body tab-content">
     <div class="tab-pane fade {{ $late ? '' : 'show active' }}" id="runStart"><form method="POST" action="{{ route('production.start') }}" class="row g-3">@csrf
-        @include('production._fields', ['p' => 'a'])
-        <div class="col-md-3"><label class="form-label" for="aFrom">Started at</label><input type="datetime-local" name="started_at" id="aFrom" class="form-control" value="{{ old('started_at') }}"><div class="form-text">Empty = now</div></div>
+        @include('production._fields', ['p' => 'a', 'startedAt' => true])
         <div class="col-12"><button class="btn btn-success"><i class="bi bi-play-fill"></i> Start</button></div>
     </form></div>
     <div class="tab-pane fade {{ $late ? 'show active' : '' }}" id="runLater"><form method="POST" action="{{ route('production.store') }}" class="row g-3">@csrf
@@ -28,6 +23,12 @@
     </form></div>
 </div></div>
 @endcan
+@if($running->isNotEmpty())
+<h2 class="h6">Running now ({{ $running->count() }})</h2>
+@include('production._running', ['running' => $running->take(6)])
+@if($running->count() > 6)<details class="more mt-2"><summary>Show the other {{ $running->count() - 6 }}</summary><div class="mt-2">@include('production._running', ['running' => $running->slice(6)])</div></details>@endif
+<h2 class="h6 mt-4">Finished runs</h2>
+@endif
 <form class="filter-bar row g-2" method="GET">
     <div class="col-6 col-md-2"><input type="date" name="from" value="{{ $f['from'] }}" class="form-control" aria-label="From"></div>
     <div class="col-6 col-md-2"><input type="date" name="to" value="{{ $f['to'] }}" class="form-control" aria-label="To"></div>
@@ -39,7 +40,7 @@
 </form>
 <div class="row g-3 mb-3">
     @foreach([['Hours run', number_format($summary['hours'], 1) . ' h'], ['Capacity used', $summary['capacity_used'] !== null ? $summary['capacity_used'] . '%' : '–'], ['Efficiency', $summary['efficiency'] !== null ? $summary['efficiency'] . '%' : '–'], ['Availability', $summary['availability'] !== null ? $summary['availability'] . '%' : '–']] as [$label, $value])
-    <div class="col-6 col-md-3"><div class="kpi-card"><span class="kpi-label">{{ $label }}</span><span class="kpi-value">{{ $value }}</span></div></div>
+    <div class="col-6 col-md-3"><div class="kpi"><span class="kpi-label">{{ $label }}</span><span class="kpi-value">{{ $value }}</span></div></div>
     @endforeach
 </div>
 @php $target = (float) setting('pm.efficiency_target', 85); @endphp

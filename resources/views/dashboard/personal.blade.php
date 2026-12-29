@@ -1,8 +1,7 @@
 @extends('layouts.app')
-@section('title', 'Dashboard')
-@section('page-title', 'My Work')
-@section('page-actions')@can('pm.requests.create')<a href="{{ route('requests.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> Raise Request</a>@endcan @endsection
+@section('title', 'Home')
 @section('content')
+@include('partials.shortcuts')
 @can('pm.requests.view')
 <div class="row g-3 mb-3">
     @foreach([['My open requests', $open, 'bi-exclamation-octagon', 'info', ['mine' => 1, 'open' => 1]], ['Waiting for my reply', $waiting, 'bi-reply', 'warning', ['mine' => 1, 'status' => 'sent_back']], ['Closed', $closed, 'bi-check2-circle', 'success', ['mine' => 1, 'status' => 'closed']]] as [$label, $value, $icon, $color, $q])

@@ -91,3 +91,15 @@ if (!function_exists('is_active_route')) {
         return request()->routeIs($patterns) ? $class : '';
     }
 }
+
+if (!function_exists('money_short')) {
+    /** 125000 => "1.25 L", 32000000 => "3.2 Cr". Short Indian figures for headline numbers. */
+    function money_short(float $value): string
+    {
+        return match (true) {
+            abs($value) >= 10000000 => round($value / 10000000, 2) . ' Cr',
+            abs($value) >= 100000   => round($value / 100000, 2) . ' L',
+            default                 => number_format($value),
+        };
+    }
+}

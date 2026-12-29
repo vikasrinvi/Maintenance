@@ -1,4 +1,4 @@
-@can('pm.requests.create')<a href="{{ route('requests.create') }}" class="btn btn-sm bar-btn d-none d-sm-inline-flex"><i class="bi bi-plus-lg me-1"></i>Request</a>@endcan
+@can('pm.requests.create')<a href="{{ route('requests.create') }}" class="btn btn-success btn-sm d-none d-md-inline-flex align-items-center"><i class="bi bi-plus-lg me-1"></i>New request</a>@endcan
         {{-- Notifications --}}
         <div class="dropdown">
             <button class="btn bar-btn position-relative" data-bs-toggle="dropdown" aria-expanded="false" title="Notifications">
@@ -43,7 +43,7 @@
                 @endif
                 <span class="user-name text-start lh-1">
                     <span class="d-block small fw-semibold">{{ auth()->user()->name }}</span>
-                    <span class="d-block text-white-50" style="font-size:.7rem">{{ auth()->user()->roles->first()?->name ?? 'User' }}</span>
+                    <span class="d-block opacity-75" style="font-size:.7rem">{{ auth()->user()->roles->first()?->name ?? 'User' }}</span>
                 </span>
                 <i class="bi bi-chevron-down small"></i>
             </button>

@@ -10,6 +10,13 @@ class Setting extends Model
     protected $table = 'pm_settings';
     protected $guarded = ['id'];
 
+    protected static function booted(): void
+    {
+        // Any saved setting counts at once, not after the cache runs out
+        static::saved(fn () => Cache::forget('pm_settings'));
+        static::deleted(fn () => Cache::forget('pm_settings'));
+    }
+
     public static function get(string $key, $default = null)
     {
         $all = Cache::remember('pm_settings', 300, fn () => static::pluck('value', 'key')->all());
