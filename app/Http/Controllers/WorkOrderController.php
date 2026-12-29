@@ -48,7 +48,7 @@ class WorkOrderController extends Controller
         return view('work-orders.index', [
             'workOrders'  => $workOrders,
             'technicians' => User::where('is_active', true)->orderBy('name')->get(),
-            'departments' => Department::orderBy('name')->get(),
+            'departments' => Department::forLists()->get(),
         ]);
     }
 
@@ -318,7 +318,7 @@ class WorkOrderController extends Controller
         return [
             'assets'      => Asset::whereNotIn('status', ['decommissioned'])->orderBy('asset_code')->get(['id', 'asset_code', 'name', 'department_id']),
             'companies'   => app(EntityContext::class)->options(),
-            'departments' => Department::orderBy('name')->get(),
+            'departments' => Department::forLists()->get(),
             'teams'       => Team::where('is_active', true)->get(),
             'technicians' => User::where('is_active', true)->orderBy('name')->get(),
             'types'       => MaintenanceRequest::TYPES,

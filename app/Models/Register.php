@@ -10,9 +10,15 @@ class Register extends Model
 {
     protected $table = 'pm_registers';
     protected $guarded = ['id'];
-    protected $casts = ['fields' => 'array', 'per_shift' => 'boolean', 'is_active' => 'boolean'];
+    protected $casts = ['fields' => 'array', 'is_active' => 'boolean'];
 
     public const STATUSES = ['ok' => 'Working', 'off' => 'Off', 'problem' => 'Problem'];
+
+    /** "Temperature 24 °C, Humidity 52 %" */
+    public function readingsText(?array $readings): string
+    {
+        return collect($this->fields ?? [])->filter(fn ($f) => isset($readings[$f['key']]))->map(fn ($f) => trim($f['label'] . ' ' . $readings[$f['key']] . ' ' . ($f['unit'] ?? '')))->join(', ');
+    }
 
     public function points(): HasMany
     {

@@ -193,7 +193,8 @@ class UpgradeTest extends TestCase
 
         $head->update(['department_id' => null]);
         $this->actingAs($head->fresh())->get('/analytics')->assertOk()->assertViewHas('now', fn ($k) => $k['hours'] == 0);
-        $this->get('/production')->assertOk()->assertViewHas('logs', fn ($l) => $l->total() === 0);
+        $this->get('/production')->assertOk()->assertViewHas('machines', fn ($l) => $l->total() === 0);
+        $this->get('/production/runs')->assertOk()->assertViewHas('logs', fn ($l) => $l->total() === 0);
     }
 
     public function test_every_role_can_open_its_dashboard_and_menu(): void
@@ -243,7 +244,7 @@ class UpgradeTest extends TestCase
         $this->assertEquals(125, $log->expectedOutput());
         $this->assertEquals(80, $log->efficiency());
 
-        // Overlap, too many hours and missing time are refused; a night shift crosses midnight
+        // Overlap, too many hours and missing time are refused; a run over midnight is fine
         $this->post('/production', $run + ['start_time' => '10:00', 'stop_time' => '12:00'])->assertSessionHasErrors('start_time');
         $this->post('/production', $run + ['hours_run' => 20])->assertSessionHasErrors('hours_run');
         $this->post('/production', $run)->assertSessionHasErrors('hours_run');

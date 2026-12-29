@@ -40,9 +40,9 @@ class ProcessController extends Controller
     {
         $limit = $request->user()->departmentLimit();
         return view('production.processes', [
-            'process'     => $process,
-            'processes'   => Process::with('department')->when($limit !== null, fn ($q) => $q->where('department_id', $limit))->get()->sortBy([fn ($a, $b) => ($a->department?->name ?? '') <=> ($b->department?->name ?? ''), ['name', 'asc']]),
-            'departments' => Department::where('is_active', true)->when($limit !== null, fn ($q) => $q->where('id', $limit))->orderBy('name')->get(),
+            'process'     => $process->exists ? $process->load(['machines.department']) : $process,
+            'processes'   => Process::with('department')->withCount('machines')->when($limit !== null, fn ($q) => $q->where('department_id', $limit))->get()->sortBy([fn ($a, $b) => ($a->department?->name ?? 'zzz') <=> ($b->department?->name ?? 'zzz'), ['name', 'asc']]),
+            'departments' => Department::forLists()->when($limit !== null, fn ($q) => $q->where('id', $limit))->get(),
         ]);
     }
 

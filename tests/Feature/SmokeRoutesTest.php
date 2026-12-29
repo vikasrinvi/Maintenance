@@ -33,15 +33,15 @@ class SmokeRoutesTest extends TestCase
             '/purchase-requests', '/purchases', '/purchases/create', '/purchases/create?from=missing-tools', '/purchases/create?from=low-stock', '/purchases/create?spare_id=1', '/purchases/create?kind=machine&title=x',
             '/tools', '/tools/missing', '/tools/count', '/tools/create', '/meetings', '/meetings/create', '/meetings/create?amc_id=1', '/machine-needs', '/analytics',
             '/registers', '/registers/ac', '/registers/cctv?date=2026-01-02', '/registers/machines/month', '/go/repair', '/go/machines', '/go/daily', '/go/store', '/go/buy', '/go/reports', '/go/settings',
-            '/daily-logs', '/daily-logs/create', '/daily-logs/create?log_type_id=1', '/handovers', '/handovers/create',
+            '/daily-logs', '/daily-logs/create', '/daily-logs/create?log_type_id=1', '/registers/report', '/registers/report?export=csv', '/registers/report?export=pdf', '/registers/ac/lines', '/planning', '/planning?days=90', '/planning?export=csv', '/menu', '/production/runs',
             '/amc', '/amc/create', '/amc/1', '/amc/1/edit', '/vendors', '/vendors/create', '/vendors/1', '/vendors/1/edit',
             '/compliances', '/compliances/create', '/compliances/1', '/compliances/1/edit',
             '/calibrations', '/calibrations/create', '/calibrations/1', '/calibrations/1/edit',
             '/reports', '/production', '/production/1/edit', '/processes', '/admin/erp', '/reports/build', '/requests/create?subject_type=building', '/requests?subject_type=general', '/pm/calendar', '/pm/calendar?month=2026-02', '/admin/import', '/admin/import/template/machines',
             '/analytics?from=2026-01-01&to=2026-01-20', '/analytics?department_id=1',
-            '/reports/machine-efficiency?group=day', '/reports/machine-efficiency?group=shift', '/reports/department-efficiency?group=week', '/reports/reliability?department_id=2',
+            '/reports/machine-efficiency?group=day', '/reports/department-efficiency?group=week', '/reports/reliability?department_id=2',
             '/admin/users', '/admin/users/create', '/admin/users/2/edit', '/admin/roles', '/admin/roles/create', '/admin/roles/2/edit',
-            '/admin/plants', '/admin/departments', '/admin/categories', '/admin/categories?type=spare', '/admin/shifts', '/admin/teams',
+            '/admin/plants', '/admin/departments', '/admin/categories', '/admin/categories?type=spare', '/admin/teams',
             '/admin/log-types', '/admin/log-types/create', '/admin/log-types/1/edit', '/admin/settings', '/admin/audit',
         ];
 

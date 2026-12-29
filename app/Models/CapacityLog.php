@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToEntity;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -19,7 +20,7 @@ class CapacityLog extends Model
 
     protected $table = 'pm_capacity_logs';
     protected $guarded = ['id'];
-    protected $casts = ['log_date' => 'date', 'started_at' => 'datetime', 'stopped_at' => 'datetime', 'is_running' => 'boolean'];
+    protected $casts = ['log_date' => 'date', 'started_at' => 'datetime', 'stopped_at' => 'datetime', 'is_running' => 'boolean', 'paused_at' => 'datetime'];
 
     public function asset(): BelongsTo
     {
@@ -31,7 +32,7 @@ class CapacityLog extends Model
 
     public const STOP_REASONS = [
         'completed'    => 'Batch completed',
-        'shift_end'    => 'Shift ended',
+        'day_end'      => 'Work time over',
         'breakdown'    => 'Machine breakdown',
         'power_cut'    => 'Power cut',
         'no_material'  => 'Material not available',
@@ -39,14 +40,42 @@ class CapacityLog extends Model
         'other'        => 'Other',
     ];
 
+    public const PAUSE_REASONS = ['lunch' => 'Lunch or tea', 'power_cut' => 'Power cut', 'no_material' => 'Material not available', 'cleaning' => 'Cleaning', 'repair' => 'Small repair', 'day_end' => 'Work time over', 'other' => 'Other'];
+
+    /** Minutes the machine really ran until $until (now, or when it was stopped). */
+    public function workedMinutes(?Carbon $until = null): int
+    {
+        $until ??= $this->stopped_at ?? now();
+        $open = $this->paused_at && $this->paused_at->lt($until) ? $this->paused_at->diffInMinutes($until) : 0;
+        return max(0, (int) ($this->started_at->diffInMinutes($until) - $this->paused_minutes - $open));
+    }
+
+    /** Capacity by the hour, minute or day has no batch that gets finished. */
+    public function isBatch(): bool
+    {
+        return ($this->capacity_basis ?? 'batch') === 'batch';
+    }
+
+    /** How full the machine was: 1 = full. By the hour it is the same as efficiency. */
+    public function filled(): float
+    {
+        if ($this->isBatch()) {
+            return $this->output_quantity / $this->rated_capacity;
+        }
+        $expected = $this->ratedPerHour() * $this->hours_run;
+        return $expected > 0 ? $this->output_quantity / $expected * $this->share : 0;
+    }
+
+    /** Output as it was typed: "12 dozen", not "144 pcs". */
+    public function outputText(): string
+    {
+        [$n, $unit] = $this->entered_quantity !== null && $this->entered_unit !== $this->unit ? [(float) $this->entered_quantity, $this->entered_unit] : [(float) $this->output_quantity, $this->unit];
+        return indian_number($n, floor($n) == $n ? 0 : 2) . ' ' . $unit;
+    }
+
     public function process(): BelongsTo
     {
         return $this->belongsTo(Process::class);
-    }
-
-    public function shift(): BelongsTo
-    {
-        return $this->belongsTo(Shift::class);
     }
 
     public function operator(): BelongsTo

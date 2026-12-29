@@ -83,8 +83,6 @@ class RolePermissionSeeder extends Seeder
             'logs' => [
                 'pm.logs.view'       => 'View daily plant logs',
                 'pm.logs.manage'     => 'Create / edit daily plant logs',
-                'pm.handover.view'   => 'View shift handovers',
-                'pm.handover.manage' => 'Create / acknowledge shift handovers',
             ],
             'amc' => [
                 'pm.amc.view'       => 'View AMC contracts',
@@ -113,7 +111,7 @@ class RolePermissionSeeder extends Seeder
     public static function roles(): array
     {
         $view = ['pm.dashboard.view', 'pm.dashboard.analytics', 'pm.requests.view_all', 'pm.production.view', 'pm.assets.view', 'pm.requests.view', 'pm.workorders.view', 'pm.pm.view',
-                 'pm.safety.view', 'pm.stock.view', 'pm.purchase.view', 'pm.logs.view', 'pm.handover.view',
+                 'pm.safety.view', 'pm.stock.view', 'pm.purchase.view', 'pm.logs.view', 
                  'pm.amc.view', 'pm.compliance.view', 'pm.tools.view', 'pm.meetings.view'];
 
         return [
@@ -129,10 +127,10 @@ class RolePermissionSeeder extends Seeder
             'maintenance-supervisor' => ['Maintenance Supervisor', 'Assign and manage work orders',
                 array_merge($view, ['pm.assets.create', 'pm.assets.edit', 'pm.assets.readings', 'pm.requests.create', 'pm.requests.manage',
                     'pm.workorders.create', 'pm.workorders.assign', 'pm.workorders.execute', 'pm.workorders.verify', 'pm.workorders.cancel',
-                    'pm.requests.escalation', 'pm.production.manage', 'pm.process.manage', 'pm.reports.build', 'pm.pm.manage', 'pm.pm.execute', 'pm.safety.manage', 'pm.handover.manage', 'pm.purchase.manage', 'pm.reports.view', 'pm.tools.manage', 'pm.meetings.manage', 'pm.logs.manage'])],
+                    'pm.requests.escalation', 'pm.production.manage', 'pm.process.manage', 'pm.reports.build', 'pm.pm.manage', 'pm.pm.execute', 'pm.safety.manage', 'pm.purchase.manage', 'pm.reports.view', 'pm.tools.manage', 'pm.meetings.manage', 'pm.logs.manage'])],
             'technician' => ['Technician', 'Execute assigned maintenance',
                 ['pm.dashboard.view', 'pm.assets.view', 'pm.assets.readings', 'pm.requests.view', 'pm.requests.create', 'pm.workorders.view',
-                 'pm.workorders.execute', 'pm.pm.view', 'pm.pm.execute', 'pm.safety.view', 'pm.safety.manage', 'pm.stock.view', 'pm.handover.view', 'pm.handover.manage', 'pm.tools.view', 'pm.logs.view', 'pm.logs.manage']],
+                 'pm.workorders.execute', 'pm.pm.view', 'pm.pm.execute', 'pm.safety.view', 'pm.safety.manage', 'pm.stock.view', 'pm.tools.view', 'pm.logs.view', 'pm.logs.manage']],
             'budget-approver' => ['Budget / Admin Approver', 'Approve or reject expenditure',
                 ['pm.dashboard.view', 'pm.dashboard.analytics', 'pm.production.view', 'pm.assets.view', 'pm.requests.view', 'pm.requests.approve', 'pm.requests.emergency', 'pm.workorders.view', 'pm.purchase.view', 'pm.purchase.manage', 'pm.purchase.approve', 'pm.meetings.view', 'pm.meetings.manage', 'pm.amc.view', 'pm.tools.view', 'pm.reports.view', 'pm.reports.build']],
             'safety-officer' => ['Safety Officer', 'PTW and LOTO control',
@@ -141,7 +139,7 @@ class RolePermissionSeeder extends Seeder
                 ['pm.dashboard.view', 'pm.assets.view', 'pm.workorders.view', 'pm.stock.view', 'pm.stock.manage', 'pm.stock.receive', 'pm.stock.issue',
                  'pm.stock.adjust', 'pm.purchase.view', 'pm.purchase.manage', 'pm.vendors.manage', 'pm.reports.view', 'pm.tools.view', 'pm.tools.manage', 'pm.amc.view', 'pm.meetings.view']],
             'plant-operator' => ['Plant Operator', 'Daily plant logs',
-                ['pm.dashboard.view', 'pm.assets.view', 'pm.assets.readings', 'pm.requests.view', 'pm.requests.create', 'pm.production.view', 'pm.production.manage', 'pm.logs.view', 'pm.logs.manage', 'pm.handover.view', 'pm.handover.manage']],
+                ['pm.dashboard.view', 'pm.assets.view', 'pm.assets.readings', 'pm.requests.view', 'pm.requests.create', 'pm.production.view', 'pm.production.manage', 'pm.logs.view', 'pm.logs.manage', ]],
             'compliance-officer' => ['Compliance Officer', 'Statutory and calibration records',
                 ['pm.dashboard.view', 'pm.assets.view', 'pm.compliance.view', 'pm.compliance.manage', 'pm.amc.view', 'pm.reports.view']],
             'maintenance-manager' => ['Maintenance Manager', 'Overall maintenance supervision',

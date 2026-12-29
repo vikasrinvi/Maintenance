@@ -7,7 +7,6 @@ use App\Models\Category;
 use App\Models\Department;
 use App\Models\Entity;
 use App\Models\Process;
-use App\Models\Shift;
 use App\Models\Spare;
 use App\Models\StockTransaction;
 use App\Models\User;
@@ -62,7 +61,6 @@ class ImportService
             'job_no'          => ['Job No', ''],
             'batch_no'        => ['Batch No', 'B01'],
             'item_name'       => ['Item', ''],
-            'shift'           => ['Shift', 'Shift A'],
             'start_time'      => ['Start Time', '06:00'],
             'stop_date'       => ['Stop Date', ''],
             'stop_time'       => ['Stop Time', '14:00'],
@@ -209,7 +207,6 @@ class ImportService
             'item_name'       => $r['item_name'],
             'stop_date'       => $this->date($r['stop_date']),
             'log_date'        => $this->date($r['log_date']),
-            'shift_id'        => $this->find('Shift', $r['shift'], fn ($v) => Shift::where('name', $v)->value('id')),
             'start_time'      => $this->time($r['start_time']),
             'stop_time'       => $this->time($r['stop_time']),
             'hours_run'       => $r['hours_run'],

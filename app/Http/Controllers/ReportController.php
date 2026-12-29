@@ -38,8 +38,8 @@ class ReportController extends Controller
 {
     /** key => [title, group, description] */
     public const REPORTS = [
-        'machine-efficiency'        => ['Machine Efficiency', 'Production', 'Running time, output against rated capacity, downtime and availability per machine, by day / week / month / shift'],
-        'department-efficiency'     => ['Department-wise Running Time & Efficiency', 'Production', 'Running hours, efficiency and downtime per department, by day / week / month / shift'],
+        'machine-efficiency'        => ['Machine Efficiency', 'Production', 'Running time, output against rated capacity, downtime and availability per machine, by day / week / month'],
+        'department-efficiency'     => ['Department-wise Running Time & Efficiency', 'Production', 'Running hours, efficiency and downtime per department, by day / week / month'],
         'efficiency-comparison'     => ['Efficiency Comparison', 'Production', 'Each machine in this period against the period of the same length before it'],
         'process-efficiency'        => ['Process-wise Running Time & Efficiency', 'Production', 'Running hours and efficiency per department process'],
         'company-efficiency'        => ['Company-wise Running Time & Efficiency', 'Production', 'The companies side by side'],
@@ -128,7 +128,7 @@ class ReportController extends Controller
             'totals'      => $data['totals'] ?? null,
             'filters'     => $filters,
             'grouped'     => in_array($report, ['machine-efficiency', 'department-efficiency', 'process-efficiency', 'company-efficiency']),
-            'departments' => Department::orderBy('name')->get(),
+            'departments' => Department::forLists()->get(),
             'assets'      => Asset::orderBy('asset_code')->get(['id', 'asset_code', 'name']),
         ]);
     }
@@ -173,8 +173,8 @@ class ReportController extends Controller
             'used'         => $pct($r['capacity_used']),
             'efficiency'   => $pct($r['efficiency']),
             'result'       => $r['efficiency'] === null ? '-' : ($r['efficiency'] >= $target ? 'On target' : 'Below target'),
-            'downtime'     => $f['group'] === 'shift' ? '-' : $r['downtime'],
-            'availability' => $f['group'] === 'shift' ? '-' : $pct($r['availability']),
+            'downtime'     => $r['downtime'],
+            'availability' => $pct($r['availability']),
         ])->all();
 
         $t = $service->measure($service->logs($f), (float) $service->downtime($f)->sum('downtime_hours'));
@@ -197,8 +197,8 @@ class ReportController extends Controller
             'hours'        => $r['hours'],
             'standard'     => $r['standard'],
             'efficiency'   => $pct($r['efficiency']),
-            'downtime'     => $f['group'] === 'shift' ? '-' : $r['downtime'],
-            'availability' => $f['group'] === 'shift' ? '-' : $pct($r['availability']),
+            'downtime'     => $r['downtime'],
+            'availability' => $pct($r['availability']),
         ])->all();
 
         $t = $service->measure($service->logs($f), (float) $service->downtime($f)->sum('downtime_hours'));
@@ -216,7 +216,7 @@ class ReportController extends Controller
             'columns' => ['period' => 'Period', 'company' => 'Company', 'machines' => 'Machines', 'runs' => 'Runs', 'hours' => 'Hours Run', 'used' => 'Capacity Used', 'efficiency' => 'Efficiency', 'downtime' => 'Downtime Hrs', 'availability' => 'Availability'],
             'rows'    => app(EfficiencyService::class)->byCompany($f, $f['group'])->map(fn ($r) => [
                 'period' => $r['label'], 'company' => $r['company'], 'machines' => $r['machines'], 'runs' => $r['runs'], 'hours' => $r['hours'], 'used' => $pct($r['capacity_used']), 'efficiency' => $pct($r['efficiency']),
-                'downtime' => $f['group'] === 'shift' ? '-' : $r['downtime'], 'availability' => $f['group'] === 'shift' ? '-' : $pct($r['availability']),
+                'downtime' => $r['downtime'], 'availability' => $pct($r['availability']),
             ])->all(),
         ];
     }
@@ -258,7 +258,6 @@ class ReportController extends Controller
             'process'    => $l->process?->name,
             'batch'      => trim($l->job_no . ' ' . $l->batch_no),
             'item'       => $l->item_name,
-            'shift'      => $l->shift?->name,
             'start'      => $l->started_at?->format('d M h:i A') ?? '-',
             'stop'       => $l->stopped_at?->format('d M h:i A') ?? '-',
             'hours'      => round($l->hours_run, 2),
@@ -269,7 +268,7 @@ class ReportController extends Controller
             'remarks'    => $l->remarks,
         ])->all();
         return [
-            'columns' => ['date' => 'Date', 'asset' => 'Machine', 'department' => 'Department', 'process' => 'Process', 'batch' => 'Job / Batch', 'item' => 'Item', 'shift' => 'Shift', 'start' => 'Start', 'stop' => 'Stop', 'hours' => 'Hours Run', 'actual' => 'Output', 'unit' => 'Unit', 'efficiency' => 'Efficiency', 'operator' => 'Operator', 'remarks' => 'Remarks'],
+            'columns' => ['date' => 'Date', 'asset' => 'Machine', 'department' => 'Department', 'process' => 'Process', 'batch' => 'Job / Batch', 'item' => 'Item', 'start' => 'Start', 'stop' => 'Stop', 'hours' => 'Hours Run', 'actual' => 'Output', 'unit' => 'Unit', 'efficiency' => 'Efficiency', 'operator' => 'Operator', 'remarks' => 'Remarks'],
             'rows'    => $rows,
             'totals'  => [['date' => 'TOTAL', 'hours' => round(array_sum(array_column($rows, 'hours')), 2)]],
         ];
@@ -322,7 +321,7 @@ class ReportController extends Controller
 
     protected function buildMachineCapacity(array $f): array
     {
-        $logs = CapacityLog::with(['asset', 'shift', 'operator'])
+        $logs = CapacityLog::with(['asset', 'operator'])
             ->whereBetween('log_date', [$f['from'], $f['to']])
             ->when($f['asset_id'], fn ($q, $v) => $q->where('asset_id', $v))
             ->when($f['department_id'], fn ($q, $v) => $q->whereHas('asset', fn ($a) => $a->where('department_id', $v)))
@@ -331,7 +330,6 @@ class ReportController extends Controller
         $rows = $logs->map(fn ($l) => [
             'date'      => show_date($l->log_date),
             'asset'     => $l->asset->asset_code . ' ' . $l->asset->name,
-            'shift'     => $l->shift?->name,
             'rated'     => $l->ratedPerHour() ? (($l->rated_capacity ?? $l->asset->rated_capacity) + 0) . ' ' . $l->unit . ' / ' . (($l->capacity_hours ?? $l->asset->capacity_hours) + 0) . ' h' : '-',
             'rated_hr'  => $l->ratedPerHour() ? round($l->ratedPerHour(), 2) : null,
             'hours'     => round($l->hours_run, 2),
@@ -350,7 +348,7 @@ class ReportController extends Controller
             $expected = $group->sum(fn ($l) => $l->expectedOutput() ?? 0) ?: null;
             $efficiency = app(EfficiencyService::class)->measure($group)['efficiency'];
             return [
-                'date' => 'TOTAL', 'asset' => $asset->asset_code . ' ' . $asset->name, 'shift' => '', 'rated' => '', 'rated_hr' => '',
+                'date' => 'TOTAL', 'asset' => $asset->asset_code . ' ' . $asset->name, 'rated' => '', 'rated_hr' => '',
                 'hours' => round($hours, 2), 'expected' => $expected !== null ? round($expected, 2) : null, 'actual' => round($actual, 2),
                 'actual_hr' => $hours > 0 ? round($actual / $hours, 2) : 0,
                 'efficiency' => $efficiency !== null ? $efficiency . '%' : '-', 'operator' => '',
@@ -358,7 +356,7 @@ class ReportController extends Controller
         })->values()->all();
 
         return [
-            'columns' => ['date' => 'Date', 'asset' => 'Machine', 'shift' => 'Shift', 'rated' => 'Rated Capacity', 'rated_hr' => 'Rated / hr', 'hours' => 'Hours Run', 'expected' => 'Expected Output', 'actual' => 'Actual Output', 'actual_hr' => 'Actual / hr', 'efficiency' => 'Efficiency', 'operator' => 'Operator'],
+            'columns' => ['date' => 'Date', 'asset' => 'Machine', 'rated' => 'Rated Capacity', 'rated_hr' => 'Rated / hr', 'hours' => 'Hours Run', 'expected' => 'Expected Output', 'actual' => 'Actual Output', 'actual_hr' => 'Actual / hr', 'efficiency' => 'Efficiency', 'operator' => 'Operator'],
             'rows'    => $rows,
             'totals'  => $summary,
         ];
@@ -689,9 +687,9 @@ class ReportController extends Controller
 
     protected function buildDailyRegister(array $f): array
     {
-        $rows = RegisterEntry::with(['point.register', 'user'])->whereBetween('entry_date', [$f['from'], $f['to']])->orderBy('entry_date')->orderBy('point_id')->get()->map(fn ($e) => ['date' => show_date($e->entry_date), 'register' => $e->point->register->name, 'point' => $e->point->name, 'place' => $e->point->place,
-            'status' => Register::STATUSES[$e->status] ?? $e->status, 'readings' => collect($e->point->register->fields ?? [])->filter(fn ($x) => isset($e->readings[$x['key']]))->map(fn ($x) => $x['label'] . ' ' . $e->readings[$x['key']] . ' ' . ($x['unit'] ?? ''))->join(', '), 'note' => $e->note, 'by' => $e->user?->name])->all();
-        return ['columns' => ['date' => 'Date', 'register' => 'Register', 'point' => 'Name', 'place' => 'Place', 'status' => 'Status', 'readings' => 'Readings', 'note' => 'Note', 'by' => 'Filled By'], 'rows' => $rows];
+        $rows = RegisterEntry::with(['point.register', 'point.entity', 'user'])->whereBetween('entry_date', [$f['from'], $f['to']])->orderBy('entry_date')->orderBy('point_id')->get()->map(fn ($e) => ['date' => show_date($e->entry_date), 'register' => $e->point->register->name, 'point' => $e->point->name, 'place' => $e->point->place, 'company' => $e->point->entity?->short_name,
+            'status' => Register::STATUSES[$e->status] ?? $e->status, 'readings' => $e->point->register->readingsText($e->readings), 'note' => $e->note, 'by' => $e->user?->name])->all();
+        return ['columns' => ['date' => 'Date', 'register' => 'Register', 'point' => 'Name', 'place' => 'Place', 'company' => 'Company', 'status' => 'Status', 'readings' => 'Readings', 'note' => 'Remark', 'by' => 'Filled By'], 'rows' => $rows];
     }
 
     // ================================================================ Compliance

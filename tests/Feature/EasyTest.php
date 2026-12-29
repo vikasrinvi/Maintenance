@@ -136,14 +136,24 @@ class EasyTest extends TestCase
         $this->as('operator')->get('/')->assertSee('Not filled today: CCTV cameras');
         $this->as('operator')->post('/registers/cctv/entries', ['date' => today()->toDateString(), 'e' => [$one => ['note' => '']]])->assertSessionHasErrors('e');
         $save = fn (array $e, string $date) => $this->as('operator')->post('/registers/cctv/entries', ['date' => $date, 'e' => $e]);
-        $save([$one => ['status' => 'ok', 'r' => ['days' => '30', 'evil' => 'x']], $two => ['status' => 'problem', 'note' => 'No picture']], today()->toDateString())->assertSessionHasNoErrors();
-        $save([$one => ['status' => 'ok', 'r' => ['days' => '29']]], today()->toDateString()); // corrected, not doubled
-        $save([$one => ['status' => 'ok']], today()->addDay()->toDateString())->assertSessionHasErrors('date');
+        $save([$one => ['ok' => '1', 'r' => ['days' => '30', 'evil' => 'x']], $two => ['note' => 'No picture']], today()->toDateString())->assertSessionHasNoErrors();
+        $save([$one => ['ok' => '1', 'had' => '1', 'r' => ['days' => '29']], $two => ['had' => '0']], today()->toDateString()); // corrected, not doubled
+        $save([$one => ['ok' => '1']], today()->addDay()->toDateString())->assertSessionHasErrors('date');
         $this->assertSame(2, RegisterEntry::count());
         $this->assertSame(['days' => '29'], RegisterEntry::where('point_id', $one)->sole()->readings);
         $this->as('operator')->get('/')->assertDontSee('Not filled today: CCTV cameras');
         $this->as('operator')->get('/registers/cctv')->assertOk()->assertSee('Send a repair request')->assertSee('No picture');
         $this->as('operator')->get('/requests/create?subject_type=it&subject=Camera+2&problem=No+picture')->assertOk()->assertSee('Camera 2')->assertSee('No picture');
+        // Tick taken away on a line that was filled: cleared. "Off today" counts as filled in
+        $save([$one => ['had' => '1']], today()->toDateString())->assertSessionHasNoErrors();
+        $this->assertSame(1, RegisterEntry::count());
+        $save([$one => ['off' => '1', 'ok' => '1']], today()->toDateString());
+        $this->assertSame('off', RegisterEntry::where('point_id', $one)->sole()->status);
+        $this->as('operator')->get('/registers/report')->assertOk()->assertSee('Camera 2')->assertSee('No picture');
+        $this->assertStringContainsString('No picture', $this->as('operator')->get('/registers/report?export=csv')->streamedContent());
+        $this->as('operator')->get('/registers/report?export=pdf')->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->as('operator')->put('/registers/cctv/lines', ['p' => [$one => ['name' => 'Gate camera', 'place' => 'Gate']]])->assertSessionHasNoErrors();
+        $this->as('operator')->get('/registers/cctv')->assertSee('Gate camera');
         $this->as('operator')->get('/registers/cctv/month')->assertOk();
         $this->as('manager')->get('/reports/daily-register')->assertOk()->assertSee('No picture');
 
@@ -231,5 +241,35 @@ class EasyTest extends TestCase
         $rows = $this->as('manager')->get('/machine-needs')->viewData('rows');
         $this->assertGreaterThan(0, $rows->total());
         $this->assertTrue(collect($rows->items())->every(fn ($r) => $r['needs'] !== []));
+    }
+
+    public function test_shifts_are_gone(): void
+    {
+        foreach (['/production', '/production/runs', '/registers/ac', '/requests/create', '/daily-logs', '/daily-logs/create', '/go/daily', '/go/settings', '/menu', '/reports/running-time', '/assets/1'] as $page) {
+            $this->as('admin')->get($page)->assertOk()->assertDontSee('shift');
+        }
+    }
+
+    public function test_future_planning(): void
+    {
+        $asset = \App\Models\Asset::where('asset_code', 'GRD-01')->first();
+        \App\Models\PmPlan::query()->update(['is_active' => false]);
+        $plan = app(\App\Services\PreventiveMaintenanceService::class)->createPlan(['asset_id' => $asset->id, 'name' => 'Oil change', 'trigger_type' => 'calendar', 'frequency' => 'custom', 'interval_days' => 10, 'last_done_date' => today()->subDays(5)->toDateString(), 'estimated_cost' => 500, 'is_active' => true]);
+        $manager = User::where('email', 'manager@plant.com')->first();
+        $planning = app(\App\Services\PlanningService::class);
+        $mine = $planning->items(30, $manager)->where('kind', 'service');
+        $this->assertSame([5, 15, 25], $mine->map(fn ($i) => (int) today()->diffInDays($i['date']))->values()->all());
+        $this->assertSame($planning->items(27, $manager)->count(), collect($planning->weeks($planning->items(27, $manager), 27))->sum(fn ($w) => $w['service'] + $w['other']));
+
+        // Three breakdowns 20 days apart, the last 15 days ago: the next one is likely in 5 days
+        MaintenanceRequest::where('asset_id', $asset->id)->delete();
+        foreach ([55, 35, 15] as $ago) {
+            MaintenanceRequest::create(['request_no' => 'T-' . $ago, 'asset_id' => $asset->id, 'department_id' => $asset->department_id, 'request_type' => 'breakdown', 'status' => 'closed', 'priority' => 'high', 'problem_description' => 'x', 'request_date' => today()->subDays($ago), 'requested_by' => $manager->id]);
+        }
+        $risk = $planning->risks(30)->firstWhere('asset.id', $asset->id);
+        $this->assertSame([20, 5], [$risk['gap'], (int) today()->diffInDays($risk['next'])]);
+        $this->as('manager')->get('/')->assertOk()->assertSee('Future planning')->assertSee('How are we doing?');
+        $this->as('technician')->get('/')->assertOk()->assertDontSee('Future planning');
+        $this->as('technician')->get('/planning')->assertForbidden();
     }
 }

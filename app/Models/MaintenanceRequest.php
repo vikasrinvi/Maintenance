@@ -153,11 +153,6 @@ class MaintenanceRequest extends Model
         return $this->belongsTo(User::class, 'requested_by');
     }
 
-    public function shift(): BelongsTo
-    {
-        return $this->belongsTo(Shift::class);
-    }
-
     public function problemCategory(): BelongsTo
     {
         return $this->belongsTo(Category::class, 'problem_category_id');

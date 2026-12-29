@@ -6,10 +6,10 @@ use App\Models\Asset;
 use App\Models\CapacityLog;
 use App\Models\Department;
 use App\Models\Process;
-use App\Models\Shift;
 use App\Models\User;
 use App\Services\EfficiencyService;
 use App\Services\ProductionLogService;
+use App\Support\Units;
 use Illuminate\Http\Request;
 
 /** Machine running log: start, stop and output of every run, with efficiency. */
@@ -19,12 +19,62 @@ class ProductionLogController extends Controller
     {
     }
 
-    public function index(Request $request, EfficiencyService $efficiency)
+    /** Board: what runs now, and every machine that can be started. */
+    public function index(Request $request)
+    {
+        $request->validate(['department_id' => 'nullable|integer', 'q' => 'nullable|string|max:60']);
+        $limit = $request->user()->departmentLimit();
+        $department = $limit ?? ($request->integer('department_id') ?: null);
+        $own = fn ($q) => $q->when($department !== null, fn ($a) => $a->where('department_id', $department));
+
+        $running = CapacityLog::with(['asset.department', 'asset.entity', 'process', 'operator'])->where('is_running', true)->whereHas('asset', $own)->get()
+            // The ones that should be finished first
+            ->sortByDesc(fn ($r) => $r->isBatch() && $r->capacity_hours > 0 ? $r->workedMinutes() / $r->capacity_hours : 0)->values();
+        $busy = $running->pluck('asset_id');
+        $repair = ['breakdown', 'under_maintenance'];
+        $machines = fn () => Asset::query()->tap($own)->whereIn('status', ['active', 'idle', ...$repair]);
+
+        $list = $machines()->with(['department', 'entity', 'processes'])->whereNotIn('id', $busy)
+            ->when($request->q, fn ($q, $v) => $q->where(fn ($w) => $w->where('name', 'like', "%{$v}%")->orWhere('asset_code', 'like', "%{$v}%")->orWhereHas('processes', fn ($p) => $p->where('pm_processes.name', 'like', "%{$v}%"))))
+            ->withMax('capacityLogs as last_run', 'log_date')
+            // Machines in daily use on top, the ones in repair at the end
+            ->orderByRaw("status IN ('breakdown', 'under_maintenance')")->orderByDesc('last_run')->orderBy('asset_code')->paginate(24)->withQueryString();
+
+        return view('production.index', [
+            'running'     => $running,
+            'machines'    => $list,
+            'counts'      => ['running' => $running->whereNull('paused_at')->count(), 'paused' => $running->whereNotNull('paused_at')->count(),
+                              'ready' => $machines()->whereNotIn('status', $repair)->whereNotIn('id', $busy)->count(), 'repair' => $machines()->whereIn('status', $repair)->count()],
+            'choices'     => $this->choices($list->getCollection()),
+            'departments' => Department::whereHas('assets')->orderBy('name')->get(),
+            'department'  => $department,
+            'locked'      => $limit !== null,
+            'users'       => User::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+        ]);
+    }
+
+    /** What the Start window needs for each machine: its processes, each with the capacity there. */
+    protected function choices($machines): array
+    {
+        $byDepartment = Process::where('is_active', true)->whereIn('department_id', $machines->pluck('department_id')->filter()->unique())->orderBy('name')->get()->groupBy('department_id');
+        return $machines->mapWithKeys(function ($a) use ($byDepartment) {
+            // Without a list of its own, a machine gets the processes of its department
+            $processes = $a->processes->where('is_active', true);
+            $processes = $processes->isNotEmpty() ? $processes : $byDepartment->get($a->department_id, collect());
+            return [$a->id => ['name' => $a->name, 'code' => $a->asset_code, 'capacity' => $a->capacityText(), 'processes' => $processes->values()->map(function ($p) use ($a) {
+                $c = ProductionLogService::capacity($a, $p);
+                return ['id' => $p->id, 'name' => $p->name, 'capacity' => Units::text($c['capacity'], $c['unit'], $c['basis'], $c['hours'])];
+            })->all()]];
+        })->all();
+    }
+
+    /** Finished runs, and entering one afterwards. */
+    public function runs(Request $request, EfficiencyService $efficiency)
     {
         $request->validate(['from' => 'nullable|date', 'to' => 'nullable|date']);
         $limit = $request->user()->departmentLimit();
         $f = [
-            'from'          => $request->input('from') ?: now()->startOfMonth()->toDateString(),
+            'from'          => $request->input('from') ?: now()->subDays(6)->toDateString(),
             'to'            => $request->input('to') ?: now()->toDateString(),
             'department_id' => $limit ?? $request->input('department_id'),
             'asset_id'      => $request->input('asset_id'),
@@ -34,25 +84,33 @@ class ProductionLogController extends Controller
         if ($limit === 0) {
             $f['asset_id'] = -1;
         }
-
         $all = $efficiency->logs($f);
-        $page = CapacityLog::with(['asset.department', 'process', 'shift', 'operator'])->whereIn('id', $all->pluck('id')->unique())
-            ->when($request->shift_id, fn ($q, $v) => $q->where('shift_id', $v))
-            ->latest('log_date')->latest('id')->paginate(30)->withQueryString();
 
-        return view('production.index', [
-            'running'     => CapacityLog::with(['asset.department', 'process', 'operator'])->where('is_running', true)
-                ->when($limit !== null, fn ($q) => $q->whereHas('asset', fn ($a) => $a->where('department_id', $limit)))
-                ->when($f['department_id'], fn ($q, $v) => $q->whereHas('asset', fn ($a) => $a->where('department_id', $v)))->orderBy('started_at')->get()
-                // The ones that should be finished first
-                ->sortByDesc(fn ($r) => $r->capacity_hours > 0 ? $r->started_at->diffInMinutes(now()) / $r->capacity_hours : 0)->values(),
-            'logs'        => $page,
+        return view('production.runs', [
+            'logs'        => CapacityLog::with(['asset.department', 'process', 'operator'])->whereIn('id', $all->pluck('id')->unique())->latest('log_date')->latest('id')->paginate(30)->withQueryString(),
             'summary'     => $efficiency->measure($all, (float) $efficiency->downtime($f)->sum('downtime_hours')),
             'f'           => $f,
             'locked'      => $limit !== null,
             'log'         => new CapacityLog(['log_date' => today()]),
-            'departments' => Department::orderBy('name')->get(),
+            'departments' => Department::forLists()->get(),
         ] + $this->formData($request));
+    }
+
+    public function pause(Request $request, CapacityLog $run)
+    {
+        $this->checkDepartment($request, $run->asset);
+        $data = $request->validate(['reason' => 'required|in:' . implode(',', array_keys(CapacityLog::PAUSE_REASONS))]);
+        $this->service->pause($run, $data['reason']);
+        flash_toast('success', $run->asset->name . ' paused.');
+        return back();
+    }
+
+    public function resume(Request $request, CapacityLog $run)
+    {
+        $this->checkDepartment($request, $run->asset);
+        $this->service->resume($run);
+        flash_toast('success', $run->asset->name . ' is running again.');
+        return back();
     }
 
     public function store(Request $request)
@@ -81,12 +139,13 @@ class ProductionLogController extends Controller
         $this->checkDepartment($request, $run->asset);
         $data = $request->validate([
             'output_quantity' => 'required|numeric|min:0',
+            'output_unit'     => 'nullable|string|max:20',
             'stopped_at'      => 'nullable|date|before_or_equal:now',
             'stop_reason'     => 'required|in:' . implode(',', array_keys(CapacityLog::STOP_REASONS)),
             'remarks'         => 'nullable|string|max:255',
         ]);
         $log = $this->service->stop($run, $data);
-        flash_toast('success', $run->asset->name . ' stopped after ' . ($log->hours_run + 0) . ' h.' . ($log->efficiency() !== null ? ' Efficiency ' . $log->efficiency() . '%.' : ''));
+        flash_toast('success', $run->asset->name . ' stopped. It ran ' . ($log->hours_run + 0) . ' h.' . ($log->efficiency() !== null ? ' Efficiency ' . $log->efficiency() . '%.' : ''));
 
         if ($data['stop_reason'] === 'breakdown' && $request->user()->hasPermission('pm.requests.create')) {
             return redirect()->route('requests.create', ['asset_id' => $run->asset_id]);
@@ -110,7 +169,7 @@ class ProductionLogController extends Controller
         $this->checkDepartment($request, $asset);
         $this->service->save($asset, $data, $run);
         flash_toast('success', 'Run corrected.');
-        return redirect()->route('production.index');
+        return redirect()->route('production.runs');
     }
 
     public function destroy(Request $request, CapacityLog $run)
@@ -135,7 +194,6 @@ class ProductionLogController extends Controller
         return [
             'assets' => Asset::with('department')->where('status', '!=', 'decommissioned')->when($limit !== null, fn ($q) => $q->where('department_id', $limit))->orderBy('asset_code')->get(),
             'processes' => Process::with('department')->where('is_active', true)->when($limit !== null, fn ($q) => $q->where('department_id', $limit))->orderBy('name')->get(),
-            'shifts' => Shift::where('is_active', true)->get(),
             'users'  => User::where('is_active', true)->orderBy('name')->get(['id', 'name']),
         ];
     }

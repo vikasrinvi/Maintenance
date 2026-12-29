@@ -7,11 +7,12 @@ use App\Models\Category;
 use App\Models\Department;
 use App\Models\Designation;
 use App\Models\Entity;
+use App\Models\Process;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Copies companies, departments, designations and machines from the main ERP.
+ * Copies companies, departments, designations, machines and processes from the main ERP.
  * The ERP is only read. Safe to run again: rows are matched by code (machines by their ERP id).
  *
  * The ERP is in charge of code, name, company and department. Capacity and category are copied
@@ -65,6 +66,10 @@ class ErpSyncService
                 $counts['Machines'] = $this->machines($erp->table('equipment_masters')
                     ->select('id', 'eqpt_code', 'eqpt_name', 'dept_id', 'capacity', 'eqpt_um', 'ENTITY_CODE')->orderBy('id')->get());
             }
+            if ($has('process_mast')) {
+                $counts['Processes'] = $this->processes($erp->table('process_mast')->orderBy('id')->get());
+            }
+            $this->hideUnusedDepartments($erp, $has('dept_mast'));
         });
 
         return ['counts' => $counts, 'warnings' => $this->warnings];
@@ -131,6 +136,52 @@ class ErpSyncService
             }
         }
         return [$new, $changed];
+    }
+
+    /** process_mast says in EQPT_MASTER_ID which machines can do a process. */
+    protected function processes($rows): array
+    {
+        $departments = Department::pluck('id', 'code');
+        $machines = Asset::withoutGlobalScopes()->whereNull('deleted_at')->whereNotNull('erp_id')->pluck('id', 'erp_id');
+        $new = $changed = 0;
+        $names = [];
+
+        foreach ($rows as $r) {
+            $code = trim($r->PROCESS_CODE);
+            $dept = $departments[trim((string) $r->DEPT_CODE)] ?? null;
+            $name = trim($this->text($r->PROCESS_NAME), ' -');
+            if (isset($names[$dept . '|' . $name])) {
+                $name .= " ({$code})"; // two processes of a department with one name
+            }
+            $names[$dept . '|' . $name] = true;
+
+            $process = Process::where('erp_id', $r->id)->first() ?? Process::whereNull('erp_id')->where('department_id', $dept)->where('name', $name)->first() ?? new Process();
+            // The standard time is kept in this app, the ERP does not have it
+            $process->fill(['erp_id' => $r->id, 'code' => $code, 'name' => $name, 'department_id' => $dept, 'is_active' => (int) $r->ACTIVE === 1]);
+
+            $ids = collect(explode(',', (string) $r->EQPT_MASTER_ID))->map(fn ($id) => (int) trim($id))->filter()->unique();
+            $found = $ids->map(fn ($id) => $machines[$id] ?? null)->filter()->values();
+            if ($missing = $ids->count() - $found->count()) {
+                $this->warnings[] = "{$code}: {$missing} of its machines are not in the machine list";
+            }
+            $isNew = !$process->exists;
+            $dirty = $process->isDirty();
+            $process->save();
+            // Machines added here by hand (without an ERP id) and capacities set per process stay
+            $own = $process->machines()->withoutGlobalScopes()->whereNull('pm_assets.erp_id')->pluck('pm_assets.id');
+            $sync = $process->machines()->sync($found->merge($own)->all());
+            $new += (int) $isNew;
+            $changed += (int) (!$isNew && ($dirty || $sync['attached'] || $sync['detached']));
+        }
+        return [$new, $changed];
+    }
+
+    /** Sample departments from the first installation only confuse once the real ones are here. */
+    protected function hideUnusedDepartments($erp, bool $has): void
+    {
+        if ($has && ($codes = $erp->table('dept_mast')->pluck('DEPT_CODE')->map(fn ($c) => trim($c)))->isNotEmpty()) {
+            Department::whereNotIn('code', $codes)->whereDoesntHave('assets', fn ($q) => $q->withoutGlobalScopes())->update(['is_active' => false]);
+        }
     }
 
     /** "200 kg", "2000L" and "50KG" are fine. Anything unclear is reported, never guessed. */

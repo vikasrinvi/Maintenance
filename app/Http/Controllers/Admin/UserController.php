@@ -142,6 +142,6 @@ class UserController extends Controller
 
     protected function formData(): array
     {
-        return ['roles' => Role::orderBy('name')->get(), 'departments' => Department::orderBy('name')->get(), 'teams' => Team::orderBy('name')->get(), 'entities' => Entity::orderBy('name')->get(), 'designations' => Designation::orderBy('name')->pluck('name')];
+        return ['roles' => Role::orderBy('name')->get(), 'departments' => Department::forLists()->get(), 'teams' => Team::orderBy('name')->get(), 'entities' => Entity::orderBy('name')->get(), 'designations' => Designation::orderBy('name')->pluck('name')];
     }
 }

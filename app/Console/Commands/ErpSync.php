@@ -5,11 +5,11 @@ namespace App\Console\Commands;
 use App\Services\Erp\ErpSyncService;
 use Illuminate\Console\Command;
 
-/** php artisan erp:sync - copies companies, departments, designations and machines from the ERP database. */
+/** php artisan erp:sync - copies companies, departments, designations, machines and processes from the ERP database. */
 class ErpSync extends Command
 {
     protected $signature = 'erp:sync';
-    protected $description = 'Copy companies, departments, designations and machines from the ERP (the ERP is only read)';
+    protected $description = 'Copy companies, departments, designations, machines and processes from the ERP (the ERP is only read)';
 
     public function handle(ErpSyncService $sync): int
     {

@@ -34,7 +34,7 @@
 </main>
 
 @include('partials.footer')
-<nav class="phone-bar" aria-label="Quick menu"><a href="{{ route('dashboard') }}" class="{{ request()->routeIs('dashboard') ? 'on' : '' }}"><i class="bi bi-house-door-fill"></i><span>Home</span></a>@can('pm.requests.create')<a href="{{ route('requests.create') }}" class="{{ request()->routeIs('requests.create') ? 'on' : '' }}"><i class="bi bi-megaphone-fill"></i><span>Report a problem</span></a>@endcan</nav>
+<nav class="phone-bar" aria-label="Quick menu"><a href="{{ route('dashboard') }}" class="{{ request()->routeIs('dashboard') ? 'on' : '' }}"><i class="bi bi-house-door-fill"></i><span>Home</span></a>@can('pm.requests.create')<a href="{{ route('requests.create') }}" class="{{ request()->routeIs('requests.create') ? 'on' : '' }}"><i class="bi bi-megaphone-fill"></i><span>Problem</span></a>@endcan<a href="{{ route('menu') }}" class="{{ request()->routeIs('menu') ? 'on' : '' }}"><i class="bi bi-grid-fill"></i><span>Menu</span></a></nav>
 @include('partials.toast')
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>

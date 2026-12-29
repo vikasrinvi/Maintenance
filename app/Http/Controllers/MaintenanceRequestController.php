@@ -9,7 +9,6 @@ use App\Models\Asset;
 use App\Models\Category;
 use App\Models\Department;
 use App\Models\MaintenanceRequest;
-use App\Models\Shift;
 use App\Models\Spare;
 use App\Models\Vendor;
 use App\Services\ApprovalWorkflowService;
@@ -54,7 +53,7 @@ class MaintenanceRequestController extends Controller
 
         return view('requests.index', [
             'requests'    => $requests,
-            'departments' => Department::orderBy('name')->get(),
+            'departments' => Department::forLists()->get(),
         ]);
     }
 
@@ -77,7 +76,7 @@ class MaintenanceRequestController extends Controller
     {
         abort_unless($maintenanceRequest->isVisibleTo(auth()->user()), 403, 'You do not have permission to view this request.');
 
-        $maintenanceRequest->load(['asset', 'component', 'department', 'requester', 'shift', 'problemCategory', 'emergencyApprover',
+        $maintenanceRequest->load(['asset', 'component', 'department', 'requester', 'problemCategory', 'emergencyApprover',
             'inspections.inspector', 'inspections.attachments', 'assessments.assessor', 'assessments.vendor', 'assessments.spares.spare', 'assessments.attachments',
             'approvals.approver', 'workOrders.technician', 'attachments.uploader', 'history.user', 'purchases']);
 
@@ -223,8 +222,7 @@ class MaintenanceRequestController extends Controller
         return [
             'assets'      => Asset::whereNotIn('status', ['decommissioned'])->orderBy('asset_code')->get(['id', 'asset_code', 'name', 'department_id', 'parent_id']),
             'companies'   => app(\App\Services\EntityContext::class)->options(),
-            'departments' => Department::where('is_active', true)->orderBy('name')->get(),
-            'shifts'      => Shift::where('is_active', true)->get(),
+            'departments' => Department::forLists()->get(),
             'problems'    => Category::ofType('problem')->get(),
         ];
     }

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToEntity;
 use App\Models\Concerns\HasAttachments;
 use App\Models\Concerns\HasHistory;
 use Illuminate\Database\Eloquent\Model;
@@ -11,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class AmcContract extends Model
 {
-    use HasAttachments, HasHistory;
+    use BelongsToEntity, HasAttachments, HasHistory;
 
     protected $table = 'pm_amc_contracts';
     protected $guarded = ['id'];

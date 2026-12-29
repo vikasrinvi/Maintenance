@@ -13,7 +13,7 @@ class Menu
 {
     public static function sections(): array
     {
-        $registers = Register::where('is_active', true)->orderBy('id')->get()->map(fn ($r) => [$r->name, 'Fill it in every day', $r->icon, route('registers.show', $r), 'pm.logs.view'])->all();
+        $registers = Register::where('is_active', true)->orderBy('id')->get()->map(fn ($r) => [$r->name, 'Tick it every day', $r->icon, route('registers.show', $r), 'pm.logs.view'])->all();
 
         return [
             'repair' => ['Repair', 'Tell about a problem and follow it', 'bi-wrench-adjustable', [
@@ -30,9 +30,9 @@ class Menu
                 ['Service plans', 'Which machine is serviced how often', 'bi-list-check', route('pm.plans.index'), 'pm.pm.manage'],
             ]],
             'daily' => ['Daily registers', 'AC / AHU, CCTV and other daily checks', 'bi-journal-check', array_merge($registers, [
+                ['Report of the day', 'Everything of one day: print, Excel, PDF', 'bi-file-earmark-text', route('registers.report'), 'pm.logs.view'],
                 ['Meter, coal and water', 'Readings of meters and fuel', 'bi-speedometer', route('daily-logs.index'), 'pm.logs.view'],
-                ['Shift handover', 'What the next shift must know', 'bi-arrow-left-right', route('handovers.index'), 'pm.handover.view'],
-                ['Registers', 'Add a new register', 'bi-journal-plus', route('registers.index'), 'pm.logs.manage'],
+                ['All registers', 'See all, or add a new register', 'bi-journal-plus', route('registers.index'), 'pm.logs.manage'],
             ])],
             'store' => ['Tools and store', 'Give tools, see what is missing', 'bi-box-seam', [
                 ['Give or take back a tool', 'Screwdriver, plier, spanner and more', 'bi-screwdriver', route('tools.index'), 'pm.tools.view'],
@@ -49,6 +49,7 @@ class Menu
                 ['Meeting notes (MOM)', 'New machine, AMC and other meetings', 'bi-people', route('meetings.index'), 'pm.meetings.view'],
             ]],
             'reports' => ['Reports', 'Efficiency, cost and Excel files', 'bi-bar-chart-line', [
+                ['Future planning', 'What comes in the next weeks and what it costs', 'bi-calendar2-week', route('planning'), 'pm.dashboard.analytics'],
                 ['Charts', 'Efficiency, breakdowns and cost', 'bi-graph-up', route('analytics'), 'pm.dashboard.analytics'],
                 ['All reports', 'Print, Excel and PDF', 'bi-file-earmark-spreadsheet', route('reports.index'), 'pm.reports.view'],
                 ['Make your own report', 'Choose what you want to see', 'bi-sliders', route('reports.build'), 'pm.reports.build'],
@@ -57,7 +58,7 @@ class Menu
                 ['Users', 'Who can log in', 'bi-person-gear', route('admin.users.index'), 'pm.users.manage'],
                 ['Rights', 'What every role may do', 'bi-shield-lock', route('admin.roles.index'), 'pm.roles.manage'],
                 ['Process times', 'How long every process should take', 'bi-hourglass-split', route('processes.index'), 'pm.process.manage'],
-                ['Departments and lists', 'Departments, shifts, teams, kinds', 'bi-diagram-3', route('admin.departments.index'), 'pm.settings.manage'],
+                ['Departments and lists', 'Departments, teams, kinds', 'bi-diagram-3', route('admin.departments.index'), 'pm.settings.manage'],
                 ['Companies and ERP', 'Copy machines from the ERP, demo data', 'bi-building', route('admin.erp.index'), 'pm.settings.manage'],
                 ['Excel import', 'Bring lists from Excel', 'bi-upload', route('admin.import.index'), 'pm.import.manage'],
                 ['Work permits', 'Permission for dangerous work', 'bi-cone-striped', route('permits.index'), 'pm.safety.view'],
@@ -73,8 +74,8 @@ class Menu
     /** Which section a page belongs to, by route name. */
     protected const PAGES = [
         'repair' => ['requests.*', 'work-orders.*'], 'machines' => ['production.*', 'machine-needs', 'assets.*', 'pm.schedules.*', 'pm.logs.*', 'pm.calendar', 'pm.plans.*'],
-        'daily' => ['registers.*', 'daily-logs.*', 'handovers.*'], 'store' => ['tools.*', 'spares.*', 'stock.*'], 'buy' => ['purchases.*', 'amc.*', 'vendors.*', 'meetings.*'],
-        'reports' => ['analytics', 'reports.*'], 'settings' => ['admin.*', 'processes.*', 'permits.*', 'compliances.*', 'calibrations.*', 'pm.checklists.*'],
+        'daily' => ['registers.*', 'daily-logs.*'], 'store' => ['tools.*', 'spares.*', 'stock.*'], 'buy' => ['purchases.*', 'amc.*', 'vendors.*', 'meetings.*'],
+        'reports' => ['analytics', 'planning', 'reports.*'], 'settings' => ['admin.*', 'processes.*', 'permits.*', 'compliances.*', 'calibrations.*', 'pm.checklists.*'],
     ];
 
     /** Only what this user may open: key => [title, hint, icon, items]. */
@@ -88,6 +89,18 @@ class Menu
             }
         }
         return $out;
+    }
+
+    /** The things done every day, as buttons on top of Home. */
+    public static function quick(User $user): array
+    {
+        return array_values(array_filter([
+            ['Report a problem', 'bi-megaphone-fill', route('requests.create'), 'pm.requests.create'],
+            ['Start or stop a machine', 'bi-power', route('production.index'), 'pm.production.view'],
+            ['Daily registers', 'bi-check2-square', route('registers.index'), 'pm.logs.view'],
+            ['Tools', 'bi-screwdriver', route('tools.index'), 'pm.tools.view'],
+            ['Ask to buy', 'bi-cart-plus', route('purchases.create'), 'pm.purchase.manage'],
+        ], fn ($q) => $user->hasPermission($q[3])));
     }
 
     public static function current(): ?string

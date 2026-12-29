@@ -72,6 +72,31 @@ class DashboardController extends Controller
         ]);
     }
 
+    /** The same figures for the start page: the last three months. */
+    public function forHome(Request $request, EfficiencyService $efficiency): array
+    {
+        $this->efficiency   = $efficiency->remember();
+        $this->limit        = $request->user()->departmentLimit();
+        $this->departmentId = $this->limit;
+        $from = today()->subMonthsNoOverflow(3)->addDay();
+        $days = $from->diffInDays(today()) + 1;
+        $f = $this->filter($from, today());
+        $before = $this->filter($from->copy()->subDays($days), $from->copy()->subDay());
+        $data = $this->overview($f, $before, 'week');
+
+        $months = $this->buckets($wide = $this->filter(today()->startOfMonth()->subMonthsNoOverflow(5), today()), 'month');
+        $status = Asset::whereIn('id', $this->assetIds())->where('status', '!=', 'decommissioned')->selectRaw('status, COUNT(*) as n')->groupBy('status')->pluck('n', 'status');
+        $repair = (int) ($status['breakdown'] ?? 0) + (int) ($status['under_maintenance'] ?? 0);
+        $running = $data['running']->pluck('asset_id')->unique()->count();
+        return $data + [
+            'from' => $f['from'], 'to' => $f['to'], 'departmentId' => $this->departmentId, 'target' => $this->target(),
+            'months' => array_values($months),
+            'monthBreakdowns' => $this->perBucket($this->breakdowns($wide)->get(['id', 'request_date']), 'request_date', $months, 'month'),
+            'monthServices'   => $this->perBucket($this->pmLogs($wide), 'completed_date', $months, 'month'),
+            'machines' => ['running' => $running, 'ready' => max(0, $status->sum() - $repair - $running), 'repair' => $repair, 'total' => (int) $status->sum()],
+        ];
+    }
+
     // ------------------------------------------------------------------ Overview
 
     protected function overview(array $f, array $before, string $group): array
@@ -174,7 +199,7 @@ class DashboardController extends Controller
 
         $compare = $this->efficiency->compare($f)->filter(fn ($r) => ($r['now'][$measure] ?? null) !== null);
         $ranked = $compare->sortByDesc(fn ($r) => $r['now'][$measure])->values();
-        $reasons = $logs->unique('id')->filter(fn ($l) => $l->stop_reason && !in_array($l->stop_reason, ['completed', 'shift_end']))->countBy('stop_reason')->sortDesc();
+        $reasons = $logs->unique('id')->filter(fn ($l) => $l->stop_reason && !in_array($l->stop_reason, ['completed', 'day_end']))->countBy('stop_reason')->sortDesc();
 
         return [
             'now' => $this->efficiency->measure($logs, (float) $this->efficiency->downtime($f)->sum('downtime_hours')),

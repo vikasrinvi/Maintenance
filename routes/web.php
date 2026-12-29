@@ -9,7 +9,6 @@ use App\Http\Controllers\Admin\LogTypeController;
 use App\Http\Controllers\Admin\PlantController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SettingController;
-use App\Http\Controllers\Admin\ShiftController;
 use App\Http\Controllers\Admin\TeamController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AmcController;
@@ -23,10 +22,12 @@ use App\Http\Controllers\ChecklistController;
 use App\Http\Controllers\ComplianceController;
 use App\Http\Controllers\CustomReportController;
 use App\Http\Controllers\DailyLogController;
+use App\Http\Controllers\DailyReportController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EntitySwitchController;
 use App\Http\Controllers\MaintenanceRequestController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\PlanningController;
 use App\Http\Controllers\PmCalendarController;
 use App\Http\Controllers\PmPlanController;
 use App\Http\Controllers\PmScheduleController;
@@ -42,7 +43,6 @@ use App\Http\Controllers\LanguageController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SafetyPermitController;
 use App\Http\Controllers\SearchController;
-use App\Http\Controllers\ShiftHandoverController;
 use App\Http\Controllers\SpareController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\VendorController;
@@ -76,6 +76,8 @@ Route::middleware('auth')->group(function () {
     Route::get('go/{section}', [HomeController::class, 'section'])->name('section')->where('section', '[a-z]+');
     Route::get('analytics', DashboardController::class)->name('analytics')->middleware('permission:pm.dashboard.analytics');
     Route::get('machine-needs', MachineNeedsController::class)->name('machine-needs')->middleware('permission:pm.assets.view');
+    Route::get('planning', PlanningController::class)->name('planning')->middleware('permission:pm.dashboard.analytics');
+    Route::get('menu', [HomeController::class, 'menu'])->name('menu');
 
     Route::get('profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('profile', [ProfileController::class, 'update'])->name('profile.update');
@@ -107,6 +109,7 @@ Route::middleware('auth')->group(function () {
     Route::middleware('permission:pm.assets.edit')->group(function () {
         Route::get('assets/{asset}/edit', [AssetController::class, 'edit'])->name('assets.edit');
         Route::put('assets/{asset}', [AssetController::class, 'update'])->name('assets.update');
+        Route::put('assets/{asset}/processes', [AssetController::class, 'saveProcesses'])->name('assets.processes');
         Route::post('assets/{asset}/documents', [AssetController::class, 'storeDocument'])->name('assets.documents.store');
     });
     Route::delete('assets/{asset}', [AssetController::class, 'destroy'])->name('assets.destroy')->middleware('permission:pm.assets.delete');
@@ -170,10 +173,13 @@ Route::middleware('auth')->group(function () {
 
     // ------------------------------------------------------------------ Machine running log
     Route::get('production', [ProductionLogController::class, 'index'])->name('production.index')->middleware('permission:pm.production.view');
+    Route::get('production/runs', [ProductionLogController::class, 'runs'])->name('production.runs')->middleware('permission:pm.production.view');
     Route::middleware('permission:pm.production.manage')->group(function () {
         Route::post('production', [ProductionLogController::class, 'store'])->name('production.store');
         Route::post('production/start', [ProductionLogController::class, 'start'])->name('production.start');
         Route::post('production/{run}/stop', [ProductionLogController::class, 'stop'])->name('production.stop');
+        Route::post('production/{run}/pause', [ProductionLogController::class, 'pause'])->name('production.pause');
+        Route::post('production/{run}/resume', [ProductionLogController::class, 'resume'])->name('production.resume');
         Route::get('production/{run}/edit', [ProductionLogController::class, 'edit'])->name('production.edit');
         Route::put('production/{run}', [ProductionLogController::class, 'update'])->name('production.update');
         Route::delete('production/{run}', [ProductionLogController::class, 'destroy'])->name('production.destroy');
@@ -313,17 +319,20 @@ Route::middleware('auth')->group(function () {
     // ------------------------------------------------------------------ Daily registers (AC / AHU, CCTV, machines)
     Route::middleware('permission:pm.logs.view')->prefix('registers')->name('registers.')->group(function () {
         Route::get('/', [RegisterController::class, 'index'])->name('index');
+        Route::get('report', DailyReportController::class)->name('report');
         Route::get('{register:code}', [RegisterController::class, 'show'])->name('show');
         Route::get('{register:code}/month', [RegisterController::class, 'month'])->name('month');
         Route::middleware('permission:pm.logs.manage')->group(function () {
             Route::post('/', [RegisterController::class, 'store'])->name('store');
             Route::post('{register:code}/entries', [RegisterController::class, 'save'])->name('save');
+            Route::get('{register:code}/lines', [RegisterController::class, 'lines'])->name('lines');
+            Route::put('{register:code}/lines', [RegisterController::class, 'saveLines'])->name('lines.save');
             Route::post('{register:code}/points', [RegisterController::class, 'storePoint'])->name('points.store');
             Route::delete('points/{point}', [RegisterController::class, 'destroyPoint'])->name('points.destroy');
         });
     });
 
-    // ------------------------------------------------------------------ Daily logs & handover
+    // ------------------------------------------------------------------ Daily logs
     Route::middleware('permission:pm.logs.view')->group(function () {
         Route::get('daily-logs', [DailyLogController::class, 'index'])->name('daily-logs.index');
         Route::get('daily-logs/{dailyLog}', [DailyLogController::class, 'show'])->name('daily-logs.show');
@@ -333,15 +342,6 @@ Route::middleware('auth')->group(function () {
         Route::post('daily-logs', [DailyLogController::class, 'store'])->name('daily-logs.store');
         Route::get('daily-logs/{dailyLog}/edit', [DailyLogController::class, 'edit'])->name('daily-logs.edit');
         Route::put('daily-logs/{dailyLog}', [DailyLogController::class, 'update'])->name('daily-logs.update');
-    });
-    Route::middleware('permission:pm.handover.view')->group(function () {
-        Route::get('handovers', [ShiftHandoverController::class, 'index'])->name('handovers.index');
-        Route::get('handovers/{handover}', [ShiftHandoverController::class, 'show'])->name('handovers.show');
-    });
-    Route::middleware('permission:pm.handover.manage')->group(function () {
-        Route::get('handovers/create', [ShiftHandoverController::class, 'create'])->name('handovers.create');
-        Route::post('handovers', [ShiftHandoverController::class, 'store'])->name('handovers.store');
-        Route::post('handovers/{handover}/acknowledge', [ShiftHandoverController::class, 'acknowledge'])->name('handovers.acknowledge');
     });
 
     // ------------------------------------------------------------------ AMC & vendors
@@ -411,7 +411,6 @@ Route::middleware('auth')->group(function () {
             Route::resource('plants', PlantController::class)->except(['show']);
             Route::resource('departments', DepartmentController::class)->except(['show']);
             Route::resource('categories', CategoryController::class)->except(['show']);
-            Route::resource('shifts', ShiftController::class)->except(['show']);
             Route::resource('teams', TeamController::class)->except(['show']);
             Route::resource('log-types', LogTypeController::class)->except(['show']);
             Route::get('erp', [ErpController::class, 'index'])->name('erp.index');

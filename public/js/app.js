@@ -190,22 +190,64 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     // Daily register: readings open after a tick, the note only for a problem
-    document.querySelectorAll('[data-check]').forEach(function (row) {
-        row.addEventListener('change', function (e) {
-            if (e.target.type !== 'radio') return;
-            var more = row.querySelector('[data-more]'), note = row.querySelector('[data-problem]'), bad = e.target.value === 'problem';
-            more.hidden = false; note.hidden = !bad;
-            if (bad) note.querySelector('input').focus();
-        });
+    // Daily register: a tick, "Off today" and a problem exclude each other
+    document.querySelectorAll('[data-tick]').forEach(function (row) {
+        var ok = row.querySelector('[name$="[ok]"]'), off = row.querySelector('[name$="[off]"]'), note = row.querySelector('[name$="[note]"]');
+        var paint = function () { row.className = 'tick-row ' + (off.checked ? 'is-off' : ok.checked ? 'is-ok' : note.value.trim() ? 'is-problem' : ''); };
+        ok.addEventListener('change', function () { if (ok.checked) off.checked = false; paint(); });
+        off.addEventListener('change', function () { if (off.checked) ok.checked = false; paint(); });
+        note.addEventListener('input', paint);
     });
-    document.querySelectorAll('[data-all-ok]').forEach(function (b) {
+    document.querySelectorAll('[data-tick-all]').forEach(function (b) {
         b.addEventListener('click', function () {
-            document.querySelectorAll('[data-check]').forEach(function (row) {
-                if (row.querySelector('input[type=radio]:checked')) return;
-                var ok = row.querySelector('input[value=ok]'); ok.checked = true; ok.dispatchEvent(new Event('change', { bubbles: true }));
+            b.closest('.card').querySelectorAll('[data-tick]').forEach(function (row) {
+                var ok = row.querySelector('[name$="[ok]"]');
+                // Lines with a remark or "Off today" are left as they are
+                if (ok.checked || row.querySelector('[name$="[off]"]').checked || row.querySelector('[name$="[note]"]').value.trim()) return;
+                ok.checked = true; ok.dispatchEvent(new Event('change', { bubbles: true }));
             });
         });
     });
+
+    // Start a machine: one window, filled for the machine that was tapped
+    var startBox = document.getElementById('startModal');
+    if (startBox) {
+        var machines = JSON.parse(startBox.dataset.machines || '{}');
+        var openStart = function (id) {
+            var m = machines[id]; if (!m) return;
+            startBox.querySelector('[data-id]').value = id;
+            startBox.querySelector('[data-name]').textContent = m.name;
+            startBox.querySelector('[data-capacity]').textContent = m.code + ' · ' + m.capacity;
+            var list = startBox.querySelector('[data-process-list]'), find = startBox.querySelector('[data-process-search]');
+            list.replaceChildren.apply(list, m.processes.map(function (p) {
+                var label = document.createElement('label'), input = document.createElement('input'), text = document.createElement('span'), name = document.createElement('strong'), size = document.createElement('small');
+                input.type = 'radio'; input.name = 'process_id'; input.value = p.id; input.checked = m.processes.length === 1; input.required = true;
+                name.textContent = p.name; size.textContent = p.capacity; text.append(name, size); label.append(input, text);
+                return label;
+            }));
+            startBox.querySelector('[data-process-box]').hidden = !m.processes.length;
+            find.hidden = m.processes.length < 8; find.value = '';
+            bootstrap.Modal.getOrCreateInstance(startBox).show();
+        };
+        startBox.querySelector('[data-process-search]').addEventListener('input', function (e) {
+            var q = e.target.value.toLowerCase();
+            startBox.querySelectorAll('[data-process-list] label').forEach(function (l) { l.hidden = l.textContent.toLowerCase().indexOf(q) < 0; });
+        });
+        document.querySelectorAll('[data-start]').forEach(function (b) { b.addEventListener('click', function () { openStart(b.dataset.start); }); });
+        if (startBox.dataset.old) openStart(startBox.dataset.old);
+    }
+    // "Full" / "Half": writes that amount in the box, in the machine's own unit
+    document.querySelectorAll('[data-fill]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var box = document.querySelector(b.dataset.fill); box.value = b.dataset.value;
+            var unit = box.parentNode.querySelector('select'); if (unit) unit.selectedIndex = 0;
+        });
+    });
+    // Links to a tab of a page, e.g. a machine's processes
+    if (location.hash.indexOf('#tab-') === 0) {
+        var tab = document.querySelector('[data-bs-target="' + location.hash + '"]');
+        if (tab) bootstrap.Tab.getOrCreateInstance(tab).show();
+    }
 
     // Long multiple choice list: search and tick instead of holding Ctrl
     document.querySelectorAll('select[data-many]').forEach(function (select) {

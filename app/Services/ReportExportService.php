@@ -36,4 +36,33 @@ class ReportExportService
 
         return $pdf->download(\Illuminate\Support\Str::slug($title) . '-' . now()->format('Ymd-His') . '.pdf');
     }
+
+    /** Several tables below each other in one file, each with its own heading. */
+    public static function csvSections(string $title, array $lead, array $sections): StreamedResponse
+    {
+        return response()->streamDownload(function () use ($lead, $sections) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            foreach ($lead as $line) {
+                fputcsv($out, [$line]);
+            }
+            foreach ($sections as $s) {
+                fputcsv($out, []);
+                fputcsv($out, [$s['title']]);
+                fputcsv($out, array_values($s['columns']));
+                foreach ($s['rows'] as $row) {
+                    fputcsv($out, array_map(fn ($key) => $row[$key] ?? '', array_keys($s['columns'])));
+                }
+                if (!$s['rows']) {
+                    fputcsv($out, ['Nothing on this day']);
+                }
+            }
+            fclose($out);
+        }, \Illuminate\Support\Str::slug($title) . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    public static function pdfSections(string $title, array $lead, array $report)
+    {
+        return Pdf::loadView('registers.report-pdf', $report + compact('title', 'lead'))->setPaper('a4')->download(\Illuminate\Support\Str::slug($title) . '.pdf');
+    }
 }

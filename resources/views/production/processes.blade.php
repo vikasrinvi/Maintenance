@@ -5,9 +5,9 @@
 @section('content')
 <div class="row g-3">
     <div class="col-lg-8"><div class="card"><div class="table-responsive"><table class="table table-hover mb-0">
-        <thead><tr><th>Department</th><th>Process</th><th class="text-end">Standard time</th><th>Status</th><th></th></tr></thead>
-        <tbody>@forelse($processes as $x)<tr><td>{{ $x->department?->name ?? '-' }}</td><td class="fw-semibold">{{ $x->name }}</td><td class="text-end">{{ $x->standard_hours ? ($x->standard_hours + 0) . ' h' : 'Not set' }}</td><td>{!! status_badge($x->is_active ? 'active' : 'inactive') !!}</td><td class="text-end"><a href="{{ route('processes.edit', $x) }}" class="btn btn-sm btn-light" title="Edit"><i class="bi bi-pencil"></i></a></td></tr>
-        @empty<tr><td colspan="5">@include('partials.empty', ['message' => 'No processes yet. Add the first one, for example Grinding or Fermentation.'])</td></tr>@endforelse</tbody></table></div></div></div>
+        <thead><tr><th>Department</th><th>Process</th><th class="text-end">Machines</th><th class="text-end">Standard time</th><th>Status</th><th></th></tr></thead>
+        <tbody>@forelse($processes as $x)<tr><td>{{ $x->department?->name ?? '-' }}</td><td class="fw-semibold">{{ $x->name }}</td><td class="text-end">{{ $x->machines_count ?: '-' }}</td><td class="text-end">{{ $x->standard_hours ? ($x->standard_hours + 0) . ' h' : 'Not set' }}</td><td>{!! status_badge($x->is_active ? 'active' : 'inactive') !!}</td><td class="text-end"><a href="{{ route('processes.edit', $x) }}" class="btn btn-sm btn-light" title="Edit"><i class="bi bi-pencil"></i></a></td></tr>
+        @empty<tr><td colspan="6">@include('partials.empty', ['message' => 'No processes yet. Add the first one, for example Grinding or Fermentation.'])</td></tr>@endforelse</tbody></table></div></div></div>
     <div class="col-lg-4"><div class="card"><div class="card-header">{{ $process->exists ? 'Edit process' : 'Add a process' }}</div><div class="card-body">
         <form method="POST" action="{{ $process->exists ? route('processes.update', $process) : route('processes.store') }}">@csrf @if($process->exists) @method('PUT') @endif
             <label class="form-label required" for="pd">Department</label><select name="department_id" id="pd" class="form-select mb-3" required><option value="">Select…</option>@foreach($departments as $d)<option value="{{ $d->id }}" @selected(old('department_id', $process->department_id) == $d->id)>{{ $d->name }}</option>@endforeach</select>
@@ -17,6 +17,7 @@
             <div class="form-check mb-3"><input type="checkbox" name="is_active" value="1" class="form-check-input" id="pa" @checked(old('is_active', $process->is_active))><label class="form-check-label" for="pa">In use</label></div>
             <button class="btn btn-primary">Save</button> @if($process->exists)<a href="{{ route('processes.index') }}" class="btn btn-light">Cancel</a>@endif
         </form>
+        @if($process->exists && $process->machines->isNotEmpty())<hr><h3 class="h6">Machines for this process</h3><div class="process-machines">@foreach($process->machines->sortBy('asset_code') as $m)<a href="{{ route('assets.show', $m) }}" data-no-translate>{{ $m->asset_code }} – {{ $m->name }}</a>@endforeach</div>@endif
     </div></div></div>
 </div>
 @endsection

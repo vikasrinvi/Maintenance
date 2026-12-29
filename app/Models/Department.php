@@ -12,6 +12,12 @@ class Department extends Model
     protected $guarded = ['id'];
     protected $casts = ['is_active' => 'boolean'];
 
+    /** For drop-down lists: departments with machines first, the others below. */
+    public function scopeForLists($query)
+    {
+        return $query->where('is_active', true)->orderByRaw('EXISTS (SELECT 1 FROM pm_assets a WHERE a.department_id = pm_departments.id AND a.deleted_at IS NULL) DESC')->orderBy('name');
+    }
+
     public function plant(): BelongsTo
     {
         return $this->belongsTo(Plant::class);

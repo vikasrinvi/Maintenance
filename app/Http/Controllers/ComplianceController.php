@@ -27,7 +27,7 @@ class ComplianceController extends Controller
             ->when($request->q, fn ($q, $v) => $q->where(fn ($s) => $s->where('inspection_name', 'like', "%$v%")->orWhere('compliance_no', 'like', "%$v%")->orWhere('certificate_no', 'like', "%$v%")))
             ->orderBy('next_due_date')->paginate(20)->withQueryString();
 
-        return view('compliances.index', ['compliances' => $compliances, 'types' => Category::ofType('compliance')->get(), 'departments' => Department::orderBy('name')->get()]);
+        return view('compliances.index', ['compliances' => $compliances, 'types' => Category::ofType('compliance')->get(), 'departments' => Department::forLists()->get()]);
     }
 
     public function create()
@@ -120,6 +120,6 @@ class ComplianceController extends Controller
 
     protected function formData(): array
     {
-        return ['assets' => Asset::orderBy('asset_code')->get(['id', 'asset_code', 'name']), 'types' => Category::ofType('compliance')->get(), 'departments' => Department::orderBy('name')->get()];
+        return ['assets' => Asset::orderBy('asset_code')->get(['id', 'asset_code', 'name']), 'types' => Category::ofType('compliance')->get(), 'departments' => Department::forLists()->get()];
     }
 }

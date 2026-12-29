@@ -6,7 +6,7 @@
 @section('content')
 <div class="row g-3"><div class="col-lg-8">
     <div class="card"><div class="card-body"><dl class="detail-list">
-        <dt>Date / Shift</dt><dd>{{ show_date($log->log_date) }} · {{ $log->shift?->name ?? '-' }}</dd>
+        <dt>Date</dt><dd>{{ show_date($log->log_date) }}</dd>
         <dt>Department</dt><dd>{{ $log->department?->name ?? '-' }}</dd>
         <dt>Equipment</dt><dd>@if($log->asset)<a href="{{ route('assets.show', $log->asset) }}">{{ $log->asset->asset_code }} – {{ $log->asset->name }}</a>@else - @endif</dd>
         <dt>Operator</dt><dd>{{ $log->operator?->name ?? '-' }}</dd>

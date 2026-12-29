@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Asset;
 use App\Models\CapacityLog;
 use App\Models\Process;
+use App\Support\Units;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -23,7 +24,6 @@ class ProductionLogService
             'job_no'      => 'nullable|string|max:30',
             'batch_no'    => 'nullable|string|max:30',
             'item_name'   => 'nullable|string|max:150',
-            'shift_id'    => 'nullable|exists:pm_shifts,id',
             'operator_id' => 'nullable|exists:users,id',
             'remarks'     => 'nullable|string|max:255',
         ];
@@ -38,6 +38,7 @@ class ProductionLogService
             'stop_date'       => 'nullable|date|after_or_equal:log_date|before_or_equal:today',
             'hours_run'       => 'nullable|numeric|min:0.1|max:24|required_without:start_time',
             'output_quantity' => 'required|numeric|min:0',
+            'output_unit'     => 'nullable|string|max:20',
         ];
     }
 
@@ -72,15 +73,47 @@ class ProductionLogService
             if ($stop->lte($log->started_at)) {
                 throw ValidationException::withMessages(['stopped_at' => 'Stop time must be after the start time (' . show_datetime($log->started_at) . ').']);
             }
-            $log->update([
+            if ($log->paused_at) { // stopped while it was paused
+                if ($stop->gt($log->paused_at)) {
+                    $log->paused_minutes += (int) $log->paused_at->diffInMinutes($stop);
+                }
+                $log->paused_at = null;
+            }
+            $minutes = $log->workedMinutes($stop);
+            if ($log->paused_minutes && $minutes < 1) {
+                throw ValidationException::withMessages(['stopped_at' => 'The pauses are longer than this run. Please check the stop time.']);
+            }
+            $log->update($this->output($data, $log->unit) + [
                 'stopped_at'      => $stop,
-                'hours_run'       => max(0.01, round($log->started_at->diffInMinutes($stop) / 60, 2)),
-                'output_quantity' => $data['output_quantity'],
+                'hours_run'       => max(0.01, round($minutes / 60, 2)),
                 'stop_reason'     => $data['stop_reason'] ?? 'completed',
                 'remarks'         => $data['remarks'] ?? $log->remarks,
                 'is_running'      => false,
             ]);
             return $log;
+        });
+    }
+
+    /** Lunch, power cut ...: the time does not count as running time. */
+    public function pause(CapacityLog $log, string $reason): void
+    {
+        DB::transaction(function () use ($log, $reason) {
+            $log = CapacityLog::whereKey($log->id)->lockForUpdate()->firstOrFail();
+            if (!$log->is_running || $log->paused_at) {
+                throw ValidationException::withMessages(['run' => 'This machine is not running.']);
+            }
+            $log->update(['paused_at' => now(), 'pause_reason' => $reason]);
+        });
+    }
+
+    public function resume(CapacityLog $log): void
+    {
+        DB::transaction(function () use ($log) {
+            $log = CapacityLog::whereKey($log->id)->lockForUpdate()->firstOrFail();
+            if (!$log->is_running || !$log->paused_at) {
+                throw ValidationException::withMessages(['run' => 'This machine is not paused.']);
+            }
+            $log->update(['paused_minutes' => $log->paused_minutes + (int) $log->paused_at->diffInMinutes(now()), 'paused_at' => null]);
         });
     }
 
@@ -97,9 +130,14 @@ class ProductionLogService
                 if (!empty($data['stop_date']) && $data['stop_date'] !== $data['log_date']) {
                     throw ValidationException::withMessages(['stop_time' => 'Stop time must be after the start time.']);
                 }
-                $stop->addDay(); // night shift, e.g. 22:00 to 06:00
+                $stop->addDay(); // over midnight, e.g. 22:00 to 06:00
             }
-            $data['hours_run'] = round($start->diffInMinutes($stop) / 60, 2);
+            // The pauses of a run stay when only its times are corrected
+            $worked = $start->diffInMinutes($stop) - ($log?->paused_minutes ?? 0);
+            if ($worked < 1) {
+                throw ValidationException::withMessages(['stop_time' => 'The pauses are longer than this run. Please check the times.']);
+            }
+            $data['hours_run'] = round($worked / 60, 2);
             $this->refuseClash($asset, $start, $stop, $log);
         }
 
@@ -118,12 +156,12 @@ class ProductionLogService
             'started_at'      => $start,
             'stopped_at'      => $stop,
             'hours_run'       => $data['hours_run'],
-            'output_quantity' => $data['output_quantity'],
         ];
         // Keep the rating of the day of the run; take a new one only when the machine or process changes
         if (!$log || $log->asset_id !== $asset->id || (int) $log->process_id !== (int) ($data['process_id'] ?? 0)) {
             $values += $this->rating($asset, $data['process_id'] ?? null);
         }
+        $values += $this->output($data, $values['unit'] ?? $log?->unit);
 
         if ($log) {
             $old = $log->only(['hours_run', 'output_quantity']);
@@ -141,19 +179,40 @@ class ProductionLogService
 
     protected function job(array $data): array
     {
-        $keys = ['process_id', 'job_no', 'batch_no', 'item_name', 'shift_id', 'operator_id', 'remarks'];
+        $keys = ['process_id', 'job_no', 'batch_no', 'item_name', 'operator_id', 'remarks'];
         return array_combine($keys, array_map(fn ($k) => $data[$k] ?? null, $keys));
     }
 
-    /** Capacity comes from the machine; the time for one batch from the process, or else the machine. */
+    /** Output is stored in the unit of the machine, next to what was typed. */
+    protected function output(array $data, ?string $unit): array
+    {
+        $typed = ($data['output_unit'] ?? null) ?: $unit;
+        $quantity = Units::convert((float) $data['output_quantity'], $typed, $unit);
+        if ($quantity === null) {
+            throw ValidationException::withMessages(['output_unit' => "This machine is measured in {$unit}. Please write the output in " . implode(', ', Units::like($unit)) . '.']);
+        }
+        return ['output_quantity' => $quantity, 'entered_quantity' => $data['output_quantity'], 'entered_unit' => $typed];
+    }
+
+    /**
+     * Capacity of a machine for one process. What is set for this machine and process counts first,
+     * then the machine; the time of a batch can also come from the process.
+     * @return array{capacity:?float,unit:?string,basis:string,hours:?float}
+     */
+    public static function capacity(Asset $asset, ?Process $process): array
+    {
+        $own = $process ? $asset->processes->firstWhere('id', $process->id)?->pivot : null;
+        $set = $own && $own->capacity > 0;
+        $basis = $set ? ($own->basis ?: 'batch') : ($asset->capacity_basis ?: 'batch');
+        $hours = $own?->hours ?: ($basis === 'batch' ? ($process?->standard_hours ?: $asset->capacity_hours) : ($set ? null : $asset->capacity_hours));
+        return ['capacity' => (float) ($set ? $own->capacity : $asset->rated_capacity) ?: null, 'unit' => $set ? $own->unit : $asset->capacity_unit, 'basis' => $basis, 'hours' => $hours ? (float) $hours : null];
+    }
+
     protected function rating(Asset $asset, $processId): array
     {
-        $process = $processId ? Process::find($processId) : null;
-        return [
-            'rated_capacity' => $asset->rated_capacity,
-            'capacity_hours' => $process?->standard_hours ?? $asset->capacity_hours,
-            'unit'           => $asset->capacity_unit,
-        ];
+        $c = self::capacity($asset, $processId ? Process::find($processId) : null);
+        [$quantity, $hours] = Units::rating($c['capacity'], $c['basis'], $c['hours']);
+        return ['rated_capacity' => $quantity, 'capacity_hours' => $hours, 'capacity_basis' => $c['basis'], 'unit' => $c['unit']];
     }
 
     /** One machine does one run at a time. $stop = null means "from $start on". */

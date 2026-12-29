@@ -20,7 +20,6 @@ class DocumentNumberService
         'stock'          => 'STK',
         'purchase'       => 'PR',
         'daily_log'      => 'LOG',
-        'handover'       => 'HO',
         'amc'            => 'AMC',
         'compliance'     => 'SC',
         'meeting'        => 'MOM',

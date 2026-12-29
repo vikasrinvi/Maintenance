@@ -8,7 +8,6 @@ use App\Models\Department;
 use App\Models\LogType;
 use App\Models\Plant;
 use App\Models\Setting;
-use App\Models\Shift;
 use App\Models\Team;
 use App\Models\Vendor;
 use Illuminate\Database\Seeder;
@@ -44,11 +43,6 @@ class MasterDataSeeder extends Seeder
             $this->demoMasters();
         }
 
-        // ---------------- Shifts
-        foreach ([['Shift A', '06:00', '14:00'], ['Shift B', '14:00', '22:00'], ['Shift C', '22:00', '06:00'], ['General', '09:00', '18:00']] as [$name, $start, $end]) {
-            Shift::firstOrCreate(['name' => $name], ['start_time' => $start, 'end_time' => $end]);
-        }
-
         // ---------------- Categories
         $categories = [
             'asset'       => ['Production Line', 'Mixing Machine', 'Packaging Machine', 'Grinding Machine', 'Motor', 'Gearbox', 'Pump', 'Boiler', 'Air Compressor', 'DG Set', 'Transformer', 'Electrical Panel', 'Conveyor', 'AHU / ECU', 'ETP Equipment', 'Instrument'],
@@ -74,7 +68,7 @@ class MasterDataSeeder extends Seeder
                 ['key' => 'running_status', 'label' => 'Running Status', 'type' => 'select', 'options' => 'Running,Stopped,Standby', 'unit' => ''],
                 ['key' => 'load_percent', 'label' => 'Load', 'type' => 'number', 'unit' => '%'],
             ]],
-            ['FUEL', 'Coal / Fuel Register', 'Fuel stock movement per shift', false, [
+            ['FUEL', 'Coal / Fuel Register', 'Fuel stock movement per day', false, [
                 ['key' => 'fuel_type', 'label' => 'Fuel Type', 'type' => 'select', 'options' => 'Coal,Diesel,Petrol,Furnace Oil,LPG', 'unit' => ''],
                 ['key' => 'opening_stock', 'label' => 'Opening Stock', 'type' => 'number', 'unit' => 'kg/L'],
                 ['key' => 'received_qty', 'label' => 'Received Quantity', 'type' => 'number', 'unit' => 'kg/L'],
@@ -87,7 +81,7 @@ class MasterDataSeeder extends Seeder
                 ['key' => 'max_demand', 'label' => 'Max Demand', 'type' => 'number', 'unit' => 'kVA'],
                 ['key' => 'power_factor', 'label' => 'Power Factor', 'type' => 'number', 'unit' => ''],
             ]],
-            ['AHU', 'ECU / AHU Shift Log', 'Air handling / environment control readings', false, [
+            ['AHU', 'ECU / AHU Log', 'Air handling / environment control readings', false, [
                 ['key' => 'temperature', 'label' => 'Temperature', 'type' => 'number', 'unit' => '°C'],
                 ['key' => 'pressure', 'label' => 'Pressure', 'type' => 'number', 'unit' => 'Pa'],
                 ['key' => 'humidity', 'label' => 'Humidity', 'type' => 'number', 'unit' => '%RH'],

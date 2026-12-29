@@ -13,7 +13,6 @@ use App\Models\Checklist;
 use App\Models\Compliance;
 use App\Models\Department;
 use App\Models\Plant;
-use App\Models\Shift;
 use App\Models\Spare;
 use App\Models\Team;
 use App\Models\User;
@@ -75,16 +74,14 @@ class DemoDataSeeder extends Seeder
         }
 
         // Capacity logs for grinder (the 200 kg / 8 h example) and mixer
-        $shiftA = Shift::where('name', 'Shift A')->value('id');
-        $shiftB = Shift::where('name', 'Shift B')->value('id');
         $operator = User::where('email', 'employee@plant.com')->value('id');
         $capacity = [
-            [$grind, -1, $shiftA, 5, 100], [$grind, -1, $shiftB, 8, 190], [$grind, -2, $shiftA, 8, 205], [$grind, -3, $shiftA, 6, 120], [$grind, -4, $shiftA, 7.5, 170],
-            [$mixer, -1, $shiftA, 8, 480], [$mixer, -2, $shiftA, 8, 450], [$mixer, -3, $shiftA, 6, 390],
-            [$pack, -1, $shiftA, 8, 3600], [$pack, -2, $shiftA, 7, 3300],
+            [$grind, -1, 5, 100], [$grind, -1, 8, 190], [$grind, -2, 8, 205], [$grind, -3, 6, 120], [$grind, -4, 7.5, 170],
+            [$mixer, -1, 8, 480], [$mixer, -2, 8, 450], [$mixer, -3, 6, 390],
+            [$pack, -1, 8, 3600], [$pack, -2, 7, 3300],
         ];
-        foreach ($capacity as [$asset, $days, $shift, $hours, $qty]) {
-            CapacityLog::create(['asset_id' => $asset->id, 'log_date' => now()->addDays($days)->toDateString(), 'shift_id' => $shift, 'hours_run' => $hours, 'output_quantity' => $qty, 'unit' => $asset->capacity_unit, 'operator_id' => $operator, 'created_by' => $admin->id]);
+        foreach ($capacity as [$asset, $days, $hours, $qty]) {
+            CapacityLog::create(['asset_id' => $asset->id, 'log_date' => now()->addDays($days)->toDateString(), 'hours_run' => $hours, 'output_quantity' => $qty, 'unit' => $asset->capacity_unit, 'operator_id' => $operator, 'created_by' => $admin->id]);
         }
 
         // ------------------------------------------------------------ Spares + opening stock
@@ -153,16 +150,16 @@ class DemoDataSeeder extends Seeder
 
         // R1: just submitted (critical)
         Auth::login($employee);
-        $r1 = $requests->create(['asset_id' => $mixer->id, 'component_id' => $motor->id, 'request_type' => 'breakdown', 'priority' => 'critical', 'shift_id' => $shiftA, 'problem_description' => 'Mixer main motor tripping on overload after 10 minutes of running. Loud humming noise.', 'problem_category_id' => $problem('Electrical Fault'), 'machine_stopped' => true, 'production_affected' => true]);
+        $r1 = $requests->create(['asset_id' => $mixer->id, 'component_id' => $motor->id, 'request_type' => 'breakdown', 'priority' => 'critical', 'problem_description' => 'Mixer main motor tripping on overload after 10 minutes of running. Loud humming noise.', 'problem_category_id' => $problem('Electrical Fault'), 'machine_stopped' => true, 'production_affected' => true]);
 
         // R2: inspected, waiting for assessment
-        $r2 = $requests->create(['asset_id' => $comp->id, 'request_type' => 'corrective', 'priority' => 'high', 'shift_id' => $shiftB, 'problem_description' => 'Compressor discharge temperature high (105 C). Oil level dropping.', 'problem_category_id' => $problem('Overheating'), 'machine_stopped' => false, 'production_affected' => false]);
+        $r2 = $requests->create(['asset_id' => $comp->id, 'request_type' => 'corrective', 'priority' => 'high', 'problem_description' => 'Compressor discharge temperature high (105 C). Oil level dropping.', 'problem_category_id' => $problem('Overheating'), 'machine_stopped' => false, 'production_affected' => false]);
         Auth::login($inspector);
         $workflow->recordInspection($r2, ['machine_condition' => 'Running with high temperature', 'actual_problem' => 'Oil cooler fins choked with dust, oil separator saturated.', 'root_cause' => 'Dusty environment, service overdue', 'machine_running' => true, 'safety_risk' => 'medium', 'production_impact' => 'partial', 'temporary_solution' => 'Cleaned cooler fins externally', 'required_action' => 'Replace oil separator and oil, full service', 'remarks' => 'Attend within 2 days', 'recommendation' => 'proceed']);
 
         // R3: assessed, waiting for budget approval
         Auth::login($employee);
-        $r3 = $requests->create(['asset_id' => $conv->id, 'request_type' => 'mechanical', 'priority' => 'medium', 'shift_id' => $shiftA, 'problem_description' => 'Conveyor belt slipping and tracking to one side.', 'problem_category_id' => $problem('Low Output'), 'machine_stopped' => false, 'production_affected' => true]);
+        $r3 = $requests->create(['asset_id' => $conv->id, 'request_type' => 'mechanical', 'priority' => 'medium', 'problem_description' => 'Conveyor belt slipping and tracking to one side.', 'problem_category_id' => $problem('Low Output'), 'machine_stopped' => false, 'production_affected' => true]);
         Auth::login($inspector);
         $workflow->recordInspection($r3, ['machine_condition' => 'Running', 'actual_problem' => 'Tail pulley bearing worn, belt tension low', 'root_cause' => 'Bearing life exceeded', 'machine_running' => true, 'safety_risk' => 'low', 'production_impact' => 'partial', 'required_action' => 'Replace tail pulley bearings and adjust tension', 'recommendation' => 'proceed']);
         Auth::login($expert);
@@ -171,7 +168,7 @@ class DemoDataSeeder extends Seeder
 
         // R4: approved -> work order created (in progress)
         Auth::login($employee);
-        $r4 = $requests->create(['asset_id' => $panel->id, 'request_type' => 'electrical', 'priority' => 'high', 'shift_id' => $shiftA, 'problem_description' => 'Burning smell from main LT panel, contactor for mixer feeder overheating.', 'problem_category_id' => $problem('Overheating'), 'machine_stopped' => false, 'production_affected' => false]);
+        $r4 = $requests->create(['asset_id' => $panel->id, 'request_type' => 'electrical', 'priority' => 'high', 'problem_description' => 'Burning smell from main LT panel, contactor for mixer feeder overheating.', 'problem_category_id' => $problem('Overheating'), 'machine_stopped' => false, 'production_affected' => false]);
         Auth::login($inspector);
         $workflow->recordInspection($r4, ['machine_condition' => 'Energised', 'actual_problem' => 'Contactor contacts pitted, loose termination', 'root_cause' => 'Loose connection causing arcing', 'machine_running' => true, 'safety_risk' => 'high', 'production_impact' => 'none', 'required_action' => 'Replace contactor, tighten all terminations under permit', 'recommendation' => 'proceed']);
         Auth::login($expert);
@@ -182,7 +179,7 @@ class DemoDataSeeder extends Seeder
 
         // R5: closed one (history) via full flow
         Auth::login($employee);
-        $r5 = $requests->create(['asset_id' => $pack->id, 'request_type' => 'breakdown', 'priority' => 'medium', 'shift_id' => $shiftB, 'request_date' => now()->subDays(12), 'problem_description' => 'Packaging machine sealing jaw not heating.', 'problem_category_id' => $problem('Not Starting'), 'machine_stopped' => true, 'production_affected' => true]);
+        $r5 = $requests->create(['asset_id' => $pack->id, 'request_type' => 'breakdown', 'priority' => 'medium', 'request_date' => now()->subDays(12), 'problem_description' => 'Packaging machine sealing jaw not heating.', 'problem_category_id' => $problem('Not Starting'), 'machine_stopped' => true, 'production_affected' => true]);
         Auth::login($inspector);
         $workflow->recordInspection($r5, ['machine_condition' => 'Stopped', 'actual_problem' => 'Heater element open circuit', 'root_cause' => 'Element burnt', 'machine_running' => false, 'safety_risk' => 'low', 'production_impact' => 'full', 'required_action' => 'Replace heater element', 'recommendation' => 'proceed']);
         Auth::login($expert);

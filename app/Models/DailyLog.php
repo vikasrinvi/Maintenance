@@ -31,11 +31,6 @@ class DailyLog extends Model
         return $this->belongsTo(Asset::class);
     }
 
-    public function shift(): BelongsTo
-    {
-        return $this->belongsTo(Shift::class);
-    }
-
     public function operator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'operator_id');

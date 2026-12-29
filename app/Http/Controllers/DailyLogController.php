@@ -6,7 +6,6 @@ use App\Models\Asset;
 use App\Models\DailyLog;
 use App\Models\Department;
 use App\Models\LogType;
-use App\Models\Shift;
 use App\Models\User;
 use App\Services\AttachmentService;
 use App\Services\PlantLogService;
@@ -20,11 +19,10 @@ class DailyLogController extends Controller
 
     public function index(Request $request)
     {
-        $logs = DailyLog::with(['logType', 'asset', 'shift', 'operator', 'department'])
+        $logs = DailyLog::with(['logType', 'asset', 'operator', 'department'])
             ->when($request->log_type_id, fn ($q, $v) => $q->where('log_type_id', $v))
             ->when($request->department_id, fn ($q, $v) => $q->where('department_id', $v))
             ->when($request->asset_id, fn ($q, $v) => $q->where('asset_id', $v))
-            ->when($request->shift_id, fn ($q, $v) => $q->where('shift_id', $v))
             ->when($request->abnormal, fn ($q) => $q->where('is_abnormal', true))
             ->when($request->from, fn ($q, $v) => $q->whereDate('log_date', '>=', $v))
             ->when($request->to, fn ($q, $v) => $q->whereDate('log_date', '<=', $v))
@@ -49,7 +47,7 @@ class DailyLogController extends Controller
 
     public function show(DailyLog $dailyLog)
     {
-        $dailyLog->load(['logType', 'asset', 'shift', 'operator', 'department', 'creator', 'attachments.uploader', 'history.user']);
+        $dailyLog->load(['logType', 'asset', 'operator', 'department', 'creator', 'attachments.uploader', 'history.user']);
         return view('daily-logs.show', ['log' => $dailyLog]);
     }
 
@@ -88,7 +86,6 @@ class DailyLogController extends Controller
             'log_date'             => 'required|date',
             'department_id'        => 'nullable|exists:pm_departments,id',
             'asset_id'             => 'nullable|exists:pm_assets,id',
-            'shift_id'             => 'nullable|exists:pm_shifts,id',
             'operator_id'          => 'nullable|exists:users,id',
             'opening_reading'      => 'nullable|numeric',
             'closing_reading'      => 'nullable|numeric|gte:opening_reading',
@@ -106,9 +103,8 @@ class DailyLogController extends Controller
     {
         return [
             'logTypes'    => LogType::where('is_active', true)->orderBy('name')->get(),
-            'departments' => Department::orderBy('name')->get(),
+            'departments' => Department::forLists()->get(),
             'assets'      => Asset::orderBy('asset_code')->get(['id', 'asset_code', 'name', 'current_running_hours']),
-            'shifts'      => Shift::where('is_active', true)->get(),
             'users'       => User::where('is_active', true)->orderBy('name')->get(),
         ];
     }

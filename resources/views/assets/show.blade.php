@@ -37,7 +37,7 @@
                             <dt>Warranty Expiry</dt><dd>{{ show_date($asset->warranty_expiry_date) }} @if($asset->warranty_expiry_date && $asset->warranty_expiry_date->isPast())<span class="badge text-bg-secondary">Expired</span>@endif</dd>
                             <dt>Running Hours</dt><dd class="fw-semibold">{{ number_format($asset->current_running_hours, 1) }} hrs</dd>
                             <dt>Expected Life</dt><dd>{{ $asset->expected_life_years ? $asset->expected_life_years . ' years' : '-' }}</dd>
-                            <dt>Rated Capacity</dt><dd>{{ $asset->rated_capacity ? number_format($asset->rated_capacity, 2) . ' ' . $asset->capacity_unit . ' per ' . $asset->capacity_hours . ' hrs (' . number_format($asset->ratedPerHour(), 2) . ' ' . $asset->capacity_unit . '/hr)' : '-' }}</dd>
+                            <dt>Rated Capacity</dt><dd>{{ $asset->capacityText() }}</dd>
                             <dt>Open Requests</dt><dd>{{ $asset->requests->where('status', '!=', 'closed')->whereNotIn('status', ['cancelled', 'rejected'])->count() }}</dd>
                         </dl>
                         @if($asset->specifications)<div class="small"><strong>Specifications:</strong> {{ $asset->specifications }}</div>@endif
@@ -52,7 +52,7 @@
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-pm">PM Plans <span class="badge text-bg-light">{{ $asset->pmPlans->count() }}</span></button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-bom">Spare Parts BOM <span class="badge text-bg-light">{{ $asset->bomItems->count() }}</span></button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-readings">Running Hours</button></li>
-            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-capacity">Capacity Log</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-capacity">Processes and runs</button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-docs">Documents <span class="badge text-bg-light">{{ $asset->attachments->count() }}</span></button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-audit">Audit</button></li>
         </ul>
@@ -151,7 +151,17 @@
             {{-- Capacity --}}
             <div class="tab-pane fade" id="tab-capacity">
                 <div class="card">
-                    <div class="card-header">Production / Capacity Log <a href="{{ route('reports.show', ['report' => 'machine-efficiency', 'asset_id' => $asset->id]) }}" class="small">Efficiency report</a></div>
+                    <div class="card-header">Processes and runs <a href="{{ route('reports.show', ['report' => 'machine-efficiency', 'asset_id' => $asset->id]) }}" class="small">Efficiency report</a></div>
+                    <form method="POST" action="{{ route('assets.processes', $asset) }}" class="border-bottom">@csrf @method('PUT')
+                        <div class="table-responsive"><table class="table mb-0 align-middle"><thead><tr><th>Process</th><th>Capacity</th><th>Unit</th><th>How is it counted?</th><th>Hours</th></tr></thead><tbody>
+                        @foreach($asset->processes as $x)<tr><td data-no-translate>{{ $x->name }}</td><td><input type="number" step="any" min="0" name="p[{{ $x->id }}][capacity]" value="{{ $x->pivot->capacity ? $x->pivot->capacity + 0 : '' }}" placeholder="{{ $asset->rated_capacity + 0 }}" class="form-control" aria-label="Capacity" @cannot('pm.assets.edit') disabled @endcannot></td>
+                            <td><select name="p[{{ $x->id }}][unit]" class="form-select" aria-label="Unit" @cannot('pm.assets.edit') disabled @endcannot>@foreach(\App\Support\Units::options($x->pivot->unit ?? $asset->capacity_unit) as $units)@foreach($units as $u)<option @selected(($x->pivot->unit ?? $asset->capacity_unit) === $u)>{{ $u }}</option>@endforeach @endforeach</select></td>
+                            <td><select name="p[{{ $x->id }}][basis]" class="form-select" aria-label="How is it counted?" @cannot('pm.assets.edit') disabled @endcannot>@foreach(\App\Support\Units::BASIS as $k => $v)<option value="{{ $k }}" @selected(($x->pivot->basis ?? $asset->capacity_basis) === $k)>{{ $v }}</option>@endforeach</select></td>
+                            <td><input type="number" step="0.01" min="0.01" name="p[{{ $x->id }}][hours]" value="{{ $x->pivot->hours ? $x->pivot->hours + 0 : '' }}" placeholder="{{ $x->standard_hours ? $x->standard_hours + 0 : '' }}" class="form-control" aria-label="Hours" @cannot('pm.assets.edit') disabled @endcannot></td></tr>@endforeach
+                        @can('pm.assets.edit')<tr><td colspan="5"><select name="add" class="form-select" aria-label="Add a process"><option value="">Add a process…</option>@foreach($otherProcesses as $o)<option value="{{ $o->id }}">{{ $o->name }}</option>@endforeach</select></td></tr>@endcan
+                        </tbody></table></div>
+                        @can('pm.assets.edit')<div class="card-body py-2 d-flex flex-wrap gap-3 align-items-center"><button class="btn btn-primary">Save</button><small class="text-muted">Leave a line empty when the capacity is the same as the machine.</small></div>@endcan
+                    </form>
                     @if(!$asset->rated_capacity)
                     <div class="alert alert-warning m-3 mb-0 small">Set the rated capacity on this asset (Edit) to calculate efficiency.</div>
                     @endif
@@ -159,7 +169,7 @@
                     <div class="card-body border-bottom">
                         <form method="POST" action="{{ route('assets.capacity.store', $asset) }}" class="row g-2 align-items-end">@csrf
                             <div class="col-md-2"><label class="form-label small">Date</label><input type="date" name="log_date" value="{{ today()->toDateString() }}" class="form-control form-control-sm" required></div>
-                            <div class="col-md-2"><label class="form-label small">Shift</label><select name="shift_id" class="form-select form-select-sm"><option value="">-</option>@foreach($shifts as $s)<option value="{{ $s->id }}">{{ $s->name }}</option>@endforeach</select></div>
+                            
                             <div class="col-md-2"><label class="form-label small">Start</label><input type="time" name="start_time" class="form-control form-control-sm"></div>
                             <div class="col-md-2"><label class="form-label small">Stop</label><input type="time" name="stop_time" class="form-control form-control-sm"></div>
                             <div class="col-md-2"><label class="form-label small">or Hours Run</label><input type="number" step="0.01" name="hours_run" class="form-control form-control-sm" placeholder="5"></div>
@@ -170,9 +180,9 @@
                     </div>
                     @endcan
                     <div class="table-responsive"><table class="table table-hover mb-0">
-                        <thead><tr><th>Date</th><th>Shift</th><th class="text-end">Hours</th><th class="text-end">Expected</th><th class="text-end">Actual</th><th class="text-end">Actual / hr</th><th class="text-end">Efficiency</th><th>Operator</th></tr></thead>
+                        <thead><tr><th>Date</th><th>Process</th><th class="text-end">Hours</th><th class="text-end">Expected</th><th class="text-end">Actual</th><th class="text-end">Actual / hr</th><th class="text-end">Efficiency</th><th>Operator</th></tr></thead>
                         <tbody>@forelse($asset->capacityLogs as $c)
-                        <tr><td>{{ show_date($c->log_date) }}</td><td>{{ $c->shift?->name }}</td><td class="text-end">{{ $c->hours_run + 0 }}</td><td class="text-end text-muted">{{ $c->expectedOutput() !== null ? number_format($c->expectedOutput(), 1) : '-' }}</td><td class="text-end fw-semibold">{{ $c->output_quantity + 0 }} {{ $c->unit }}</td><td class="text-end">{{ $c->actualPerHour() }}</td>
+                        <tr><td>{{ show_date($c->log_date) }}</td><td>{{ $c->process?->name }}</td><td class="text-end">{{ $c->hours_run + 0 }}</td><td class="text-end text-muted">{{ $c->expectedOutput() !== null ? number_format($c->expectedOutput(), 1) : '-' }}</td><td class="text-end fw-semibold">{{ $c->outputText() }}</td><td class="text-end">{{ $c->actualPerHour() }}</td>
                             <td class="text-end">@if($c->efficiency() !== null)<span class="badge text-bg-{{ $c->efficiency() >= 90 ? 'success' : ($c->efficiency() >= 70 ? 'warning' : 'danger') }}">{{ $c->efficiency() }}%</span>@else - @endif</td><td>{{ $c->operator?->name }}</td></tr>
                         @empty<tr><td colspan="8" class="text-muted text-center py-3">No production logs</td></tr>@endforelse</tbody></table></div>
                 </div>

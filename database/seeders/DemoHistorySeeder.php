@@ -6,7 +6,6 @@ use App\Models\Asset;
 use App\Models\CapacityLog;
 use App\Models\Category;
 use App\Models\MaintenanceRequest;
-use App\Models\Shift;
 use App\Models\User;
 use App\Services\ApprovalWorkflowService;
 use App\Services\MaintenanceRequestService;
@@ -34,7 +33,6 @@ class DemoHistorySeeder extends Seeder
         // Boiler and compressor get a rating too, so a second department has efficiency
         Asset::where('asset_code', 'BLR-01')->whereNull('rated_capacity')->update(['rated_capacity' => 16, 'capacity_unit' => 'ton', 'capacity_hours' => 8]);
 
-        $shift = Shift::where('name', 'Shift A')->first();
         $service = app(ProductionLogService::class);
         Auth::login($user('operator'));
         foreach (['GRD-01' => 84, 'MIX-01' => 91, 'PKG-01' => 88, 'BLR-01' => 80] as $code => $base) {
@@ -46,7 +44,7 @@ class DemoHistorySeeder extends Seeder
                 $hours = [6, 7, 7.5, 8][mt_rand(0, 3)];
                 $rate = ($base + mt_rand(-9, 8)) / 100;
                 $service->save($asset, [
-                    'log_date' => $day->toDateString(), 'shift_id' => $shift?->id, 'start_time' => '06:00',
+                    'log_date' => $day->toDateString(), 'start_time' => '06:00',
                     'stop_time' => Carbon::parse('06:00')->addMinutes((int) ($hours * 60))->format('H:i'),
                     'output_quantity' => round($asset->ratedPerHour() * $hours * $rate, 1), 'operator_id' => $user('employee')->id,
                 ]);

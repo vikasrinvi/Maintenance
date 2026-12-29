@@ -65,15 +65,15 @@ class ReportBuilder
             ],
             'runs' => [
                 'title' => 'Machine runs', 'model' => CapacityLog::class, 'date' => 'pm_capacity_logs.log_date', 'where' => ['pm_capacity_logs.is_running', 0],
-                'joins' => [...$viaAsset, ['pm_processes as p', 'p.id', 'pm_capacity_logs.process_id'], ['pm_shifts as s', 's.id', 'pm_capacity_logs.shift_id'], ['users as u', 'u.id', 'pm_capacity_logs.operator_id']],
+                'joins' => [...$viaAsset, ['pm_processes as p', 'p.id', 'pm_capacity_logs.process_id'], ['users as u', 'u.id', 'pm_capacity_logs.operator_id']],
                 'fields' => ['date' => $date('Date', 'pm_capacity_logs.log_date'), 'month' => $month('pm_capacity_logs.log_date')] + $common + $machine + [
                     'process' => ['Process', 'p.name', 'text'], 'job' => ['Job no', 'pm_capacity_logs.job_no', 'text'], 'batch' => ['Batch no', 'pm_capacity_logs.batch_no', 'text'], 'item' => ['Item', 'pm_capacity_logs.item_name', 'text'],
-                    'shift' => ['Shift', 's.name', 'text'], 'operator' => ['Operator', 'u.name', 'text'],
+                    'operator' => ['Operator', 'u.name', 'text'],
                     'start' => ['Start', "DATE_FORMAT(pm_capacity_logs.started_at, '%d-%m-%Y %H:%i')", 'text'], 'stop' => ['Stop', "DATE_FORMAT(pm_capacity_logs.stopped_at, '%d-%m-%Y %H:%i')", 'text'], 'reason' => ['Stop reason', 'pm_capacity_logs.stop_reason', 'text'],
                     'hours' => ['Hours run', 'pm_capacity_logs.hours_run', 'num'], 'output' => ['Output', 'pm_capacity_logs.output_quantity', 'num'], 'unit' => ['Unit', 'pm_capacity_logs.unit', 'text'],
                     // Percentages are worked out from the totals, not averaged
                     'efficiency' => ['Efficiency %', ['pm_capacity_logs.output_quantity * pm_capacity_logs.capacity_hours / NULLIF(pm_capacity_logs.rated_capacity, 0)', 'IF(pm_capacity_logs.rated_capacity > 0 AND pm_capacity_logs.capacity_hours > 0, pm_capacity_logs.hours_run, NULL)'], 'pct'],
-                    'capacity_used' => ['Capacity used %', ['pm_capacity_logs.output_quantity / NULLIF(pm_capacity_logs.rated_capacity, 0)', 'IF(pm_capacity_logs.rated_capacity > 0, 1, NULL)'], 'pct'],
+                    'capacity_used' => ['Capacity used %', ["pm_capacity_logs.output_quantity / NULLIF(pm_capacity_logs.rated_capacity, 0) * IF(pm_capacity_logs.capacity_basis = 'batch', 1, pm_capacity_logs.capacity_hours / NULLIF(pm_capacity_logs.hours_run, 0))", 'IF(pm_capacity_logs.rated_capacity > 0, 1, NULL)'], 'pct'],
                 ],
             ],
             'machines' => [

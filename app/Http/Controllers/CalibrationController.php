@@ -23,7 +23,7 @@ class CalibrationController extends Controller
             ->when($request->q, fn ($q, $v) => $q->where(fn ($s) => $s->where('instrument_name', 'like', "%$v%")->orWhere('instrument_code', 'like', "%$v%")->orWhere('serial_number', 'like', "%$v%")))
             ->orderBy('next_due_date')->paginate(20)->withQueryString();
 
-        return view('calibrations.index', ['calibrations' => $calibrations, 'departments' => Department::orderBy('name')->get()]);
+        return view('calibrations.index', ['calibrations' => $calibrations, 'departments' => Department::forLists()->get()]);
     }
 
     public function create()
@@ -125,6 +125,6 @@ class CalibrationController extends Controller
 
     protected function formData(): array
     {
-        return ['assets' => Asset::orderBy('asset_code')->get(['id', 'asset_code', 'name']), 'departments' => Department::orderBy('name')->get()];
+        return ['assets' => Asset::orderBy('asset_code')->get(['id', 'asset_code', 'name']), 'departments' => Department::forLists()->get()];
     }
 }

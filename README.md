@@ -30,7 +30,8 @@ spare parts, daily plant logs, AMC contracts, statutory compliance and calibrati
 15. [Version 1.2](#15-version-12--two-companies-processes-and-own-reports)
 16. [Version 1.3](#16-version-13--dashboard-demo-data-and-easier-screens)
 17. [Version 2.0](#17-version-20--easy-to-use-tools-purchase-and-registers)
-18. [Change log](#18-change-log)
+18. [Version 2.1](#18-version-21--charts-on-home-planning-processes-units-no-shifts)
+19. [Change log](#19-change-log)
 
 ---
 
@@ -87,7 +88,7 @@ The login page shows one-click buttons for them when `APP_ENV=local`.
 | 7 | approver@plant.com | password | Bhavna Approver | Budget / Admin Approver | Step 4 – approve / reject / send back, emergency authorisation |
 | 8 | safety@plant.com | password | Sameer Safety | Safety Officer | Approve / close permits (PTW), LOTO |
 | 9 | store@plant.com | password | Sheetal Store | Store Manager | Spares, stock ledger, issue / return, adjustments, purchase requisitions, vendors |
-| 10 | operator@plant.com | password | Prakash Plant | Plant Operator | Daily plant logs, shift handover, running hours |
+| 10 | operator@plant.com | password | Prakash Plant | Plant Operator | Daily plant logs, running hours |
 | 11 | compliance@plant.com | password | Chitra Compliance | Compliance Officer | Statutory compliance & calibration |
 | 12 | manager@plant.com | password | Mahesh Manager | Maintenance Manager | All maintenance modules (no admin module) |
 | 13 | management@plant.com | password | Meera Management | Management | Dashboard & reports, read-only |
@@ -130,7 +131,7 @@ Run a single seeder (safe to repeat – they use updateOrCreate / firstOrCreate)
 
 ```bash
 php artisan db:seed --class=RolePermissionSeeder   # permissions + the 14 roles (run after adding a permission)
-php artisan db:seed --class=MasterDataSeeder       # plant, departments, shifts, categories, vendors, teams, log types, checklists, settings
+php artisan db:seed --class=MasterDataSeeder       # plant, departments, categories, vendors, teams, log types, checklists, settings
 php artisan db:seed --class=UserSeeder             # the 14 demo accounts above
 php artisan db:seed --class=DemoDataSeeder         # assets, spares + opening stock, BOM, PM plans, requests, work orders, AMC, compliance, calibration
 ```
@@ -265,7 +266,7 @@ Migrations are in `database/migrations/2026_01_01_0000NN_*.php`; each file has a
 |---|---|
 | Users | `users` (+ employee_code, department_id, designation, phone, avatar, is_active) |
 | RBAC | `pm_roles`, `pm_permissions`, `pm_permission_role`, `pm_role_user` |
-| Masters | `pm_plants`, `pm_departments`, `pm_categories` (type: asset/maintenance/spare/problem/compliance), `pm_shifts`, `pm_vendors`, `pm_teams`, `pm_team_user`, `pm_settings`, `pm_sequences` |
+| Masters | `pm_plants`, `pm_departments`, `pm_categories` (type: asset/maintenance/spare/problem/compliance), `pm_vendors`, `pm_teams`, `pm_team_user`, `pm_settings`, `pm_sequences` |
 | Assets | `pm_assets` (parent_id = hierarchy, rated_capacity / capacity_unit / capacity_hours), `pm_asset_readings`, `pm_capacity_logs` |
 | Cross-cutting | `pm_attachments` (polymorphic), `pm_history` (polymorphic audit), `pm_notifications` |
 | Requests | `pm_requests`, `pm_request_inspections`, `pm_technical_assessments`, `pm_technical_assessment_spares`, `pm_approvals` |
@@ -276,7 +277,7 @@ Migrations are in `database/migrations/2026_01_01_0000NN_*.php`; each file has a
 | Tools | `pm_tools`, `pm_tool_moves` |
 | Purchase | `pm_purchases`, `pm_purchase_items`, `pm_purchase_quotes` |
 | Registers and meetings | `pm_registers`, `pm_register_points`, `pm_register_entries`, `pm_meetings`, `pm_meeting_actions` |
-| Operations | `pm_log_types`, `pm_daily_logs`, `pm_shift_handovers` |
+| Operations | `pm_log_types`, `pm_daily_logs` |
 | AMC | `pm_amc_contracts`, `pm_amc_assets`, `pm_amc_visits`, `pm_vendor_services` |
 | Compliance | `pm_compliances`, `pm_compliance_records`, `pm_calibrations`, `pm_calibration_records` |
 
@@ -328,7 +329,7 @@ Permit types electrical / hot work / height / confined space / heavy equipment /
 ### Spares & inventory
 Spare master with min/reorder levels, BOM per asset, ledger with opening / receipt / issue / return / adjustment in / out. Issue and return are always against a work order; over-issue and over-return are blocked. Low-stock notifications. Purchase requisitions (pending → approved → ordered → received, receipt posts a stock receipt automatically).
 
-### Daily plant logs & shift handover
+### Daily plant logs
 Five seeded log types (equipment, fuel, energy, AHU, water/ETP) – add more under Admin → Masters → Log Types. Consumption is computed, abnormal entries are flagged, edits to meter readings are written to the audit trail, operators can edit only their own entries for 2 days. Handover pre-fills open work orders, breakdown machines and spare shortages; the receiving person must acknowledge.
 
 ### AMC & vendors
@@ -341,7 +342,7 @@ Current dates on the parent row, every inspection / calibration as a child recor
 35 reports in six groups with date / department / asset filters, CSV (Excel), PDF and print. See §10.
 
 ### Administration
-Users (roles, teams, activate/deactivate – never deleted), roles & permissions matrix, masters (plants, departments, categories, shifts, teams, log types), settings (company name, currency, alert windows, labour rate), audit trail viewer.
+Users (roles, teams, activate/deactivate – never deleted), roles & permissions matrix, masters (plants, departments, categories, teams, log types), settings (company name, currency, alert windows, labour rate), audit trail viewer.
 
 ## 8. Business rules enforced in code
 
@@ -439,7 +440,7 @@ Settings page after it has run.
 * **Request tracker** – every step with person, time taken, remarks and files; the list shows who has each request and for how long.
 * **Files at every step** – photo, bill, quotation, report or document with each action, and at any time (also after closing) with *Add a remark or file*.
   Files are private (`storage/app/private/pm`) and open only through `AttachmentController`, which checks the permission.
-* **Machine running log** (`/production`) – start / stop time or hours, output, shift, operator. The rated capacity is stored with each run.
+* **Machine running log** (`/production`) – start / stop time or hours, output, operator. The rated capacity is stored with each run.
 * **Efficiency** = output ÷ rated output per hour ÷ hours run. Departments are added up in standard hours, so different units can be combined (`EfficiencyService`).
 * **New reports** – machine efficiency, department efficiency, running time register, MTBF & MTTR, request turnaround.
 * **Roles** – approval limit per role, nobody approves their own request (setting), Department Head role limited to its own department,
@@ -520,13 +521,43 @@ php artisan optimize:clear
 * **Purchase** (`/purchases`) – ask → quotations → approve → order → received. Quotations are shown side by side with the lowest price.
   A reason is needed when the lowest is not chosen; the approval limit of the role applies and nobody approves their own.
   Received tools and spare parts are added to the store.
-* **Daily registers** (`/registers`) – AC / AHU / ECU and other machines per shift, CCTV per day: Working, Off or Problem, and a month view.
+* **Daily registers** (`/registers`) – AC / AHU / ECU and other machines and CCTV, one line a day, and a month view (see section 18).
 * **Meeting notes (MOM)** (`/meetings`) – for a new machine, an AMC or anything else, with who will do what by when.
 * **AMC** – supplier, visits done and missed, repairs and meeting notes on one page.
 * **What machines need** (`/machine-needs`) – stopped, low efficiency, repeated breakdowns, late service and short spare parts for each machine.
 * **Reports** – missing tools, tool book, daily register, purchase status.
 
-## 18. Change log
+## 18. Version 2.1 – charts on Home, planning, processes, units, no shifts
+
+**Upgrading** (take a backup first):
+
+```bash
+php artisan migrate
+php artisan db:seed --class=RolePermissionSeeder
+php artisan erp:sync                 # companies, departments, machines and now also process_mast
+php artisan optimize:clear
+```
+
+**Demo** – `php artisan demo:showcase` fills both companies with work at every stage. Run it with `--fresh` on the day of the
+presentation, so that "today" is really today. `php artisan demo:clear` removes it all.
+A company without machines in the ERP gets sample machines (`pm_assets.is_demo`); they go away with the demo.
+
+* **Home** – figures, charts and the plan of the next 30 days, for roles with `pm.dashboard.analytics`. Others see their work and big buttons.
+* **Future planning** (`/planning`) – services, visits, contracts, inspections, orders and meeting points by week, spare parts that will
+  run out, machines likely to stop, expected cost. Excel export. All figures come from `PlanningService`; the rules are written there.
+* **Processes** – `erp:sync` reads `process_mast`: `EQPT_MASTER_ID` says which machines can do a process (`pm_asset_process`).
+  Standard times are not in the ERP, set them under *Process times*. Times and capacities set in this app are never overwritten.
+* **Start or stop a machine** (`/production`) – all machines on one page; start, pause, go on, stop. Pauses do not count as running time.
+* **Capacity in different terms** – every machine has its own unit and "in one batch / every hour / every minute / every day", and can
+  have another capacity for each process (machine page → *Processes and runs*). Output can be typed in any unit of the same kind (`App\Support\Units`).
+* **Daily registers** – the list is made once and comes up every day: tick = working, remark without a tick = problem, *Off today*.
+  *Report of the day* has registers, machine runs, problems, repairs and meters, for print, Excel (CSV) and PDF.
+* **Shifts** are gone from every screen, form, report and import. Registers have one line a day. The old tables `pm_shifts` and
+  `pm_shift_handovers` are left in the database, unused, so nothing is lost.
+
+## 19. Change log
+
+* **v2.1 (Dec 2026)** – see section 18.
 
 * **v2.0 (Dec 2026)** – see section 17.
 

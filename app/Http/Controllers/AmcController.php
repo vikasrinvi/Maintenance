@@ -10,7 +10,9 @@ use App\Models\VendorService;
 use App\Services\AttachmentService;
 use App\Services\DocumentNumberService;
 use App\Services\PurchaseService;
+use App\Services\EntityContext;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class AmcController extends Controller
 {
@@ -136,7 +138,9 @@ class AmcController extends Controller
 
     protected function validated(Request $request): array
     {
+        $request->merge(['entity_id' => $request->entity_id ?: app(EntityContext::class)->default()]);
         $data = $request->validate([
+            'entity_id' => ['nullable', Rule::in(app(EntityContext::class)->options()->modelKeys())],
             'vendor_id'             => 'nullable|required_without:new_vendor|exists:pm_vendors,id',
             'new_vendor'            => 'nullable|string|max:150',
             'new_vendor_phone'      => 'nullable|string|max:30',

@@ -71,21 +71,33 @@ class ShowcaseTest extends TestCase
         $this->as('admin')->delete('/admin/erp/demo')->assertRedirect();
         $this->assertSame([0, 0, false], [MaintenanceRequest::count(), CapacityLog::count(), ShowcaseService::active()]);
 
+        // A second company without machines gets samples, which go away again
+        \App\Models\Entity::create(['code' => 'AA', 'name' => 'Alpha Foods', 'short_name' => 'Alpha']);
+        Asset::query()->update(['entity_id' => \App\Models\Entity::value('id')]);
+        \App\Models\Entity::create(['code' => 'BB', 'name' => 'Beta Foods', 'short_name' => 'Beta']);
+        $own = \App\Models\Process::create(['erp_id' => 77, 'name' => 'Mixing', 'is_active' => true]);
         $machines = Asset::orderBy('id')->get(['id', 'asset_code', 'name', 'rated_capacity', 'department_id'])->toArray();
         $this->as('admin')->post('/admin/erp/demo')->assertSessionHasNoErrors()->assertRedirect('/');
         $this->assertGreaterThan(300, CapacityLog::count());
+        $this->assertGreaterThan(0, Asset::where('is_demo', true)->count());
+        $this->assertNotNull($own->fresh()->standard_hours);
+        $this->assertEqualsCanonicalizing(['submitted', 'assessment_pending', 'approval_pending', 'sent_back', 'approved', 'work_order_created', 'in_progress', 'verification_pending', 'closed', 'rejected', 'cancelled'], MaintenanceRequest::distinct()->pluck('status')->all());
+        foreach (\App\Models\Entity::pluck('id') as $entity) {
+            $this->assertCount(6, \App\Models\Purchase::where('entity_id', $entity)->distinct()->pluck('status'));
+        }
         $this->assertSame(0, CapacityLog::where('stopped_at', '>', now())->count());
         $this->assertGreaterThan(50, MaintenanceRequest::where('status', 'closed')->count());
         foreach (['overview', 'efficiency', 'maintenance'] as $view) {
             $this->as('admin')->get('/analytics?view=' . $view)->assertOk()->assertSee('Demo data.');
         }
-        foreach (['/production', '/requests', '/work-orders', '/pm/calendar', '/spares', '/reports/efficiency-comparison', '/', '/tools', '/tools/missing', '/purchases?show=all', '/meetings', '/registers', '/registers/ac', '/registers/cctv/month', '/machine-needs', '/reports/missing-tools'] as $page) {
+        foreach (['/production', '/requests', '/work-orders', '/pm/calendar', '/spares', '/reports/efficiency-comparison', '/', '/tools', '/tools/missing', '/purchases?show=all', '/meetings', '/registers', '/registers/ac', '/registers/cctv/month', '/machine-needs', '/reports/missing-tools', '/planning', '/registers/report', '/production/runs', '/permits', '/daily-logs'] as $page) {
             $this->as('admin')->get($page)->assertOk();
         }
 
         $this->artisan('demo:clear', ['--force' => true])->assertSuccessful();
         $this->as('admin')->get('/')->assertOk()->assertDontSee('Demo data.');
         $this->assertSame(0, CapacityLog::count() + MaintenanceRequest::count());
+        $this->assertNull($own->fresh()->standard_hours);
         $this->assertSame($machines, Asset::orderBy('id')->get(['id', 'asset_code', 'name', 'rated_capacity', 'department_id'])->toArray());
     }
 }

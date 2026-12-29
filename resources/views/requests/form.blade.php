@@ -33,7 +33,7 @@
                     <div class="col-12"><label class="form-label required">What is wrong?</label><textarea name="problem_description" class="form-control" rows="3" required placeholder="Example: making a loud noise since morning">{{ old('problem_description', $r->problem_description) }}</textarea></div>
                     <div class="col-12 only-machine"><div class="form-check form-switch"><input type="checkbox" name="machine_stopped" value="1" class="form-check-input" id="ms" @checked(old('machine_stopped', $r->machine_stopped))><label for="ms" class="form-check-label">The machine has stopped</label></div></div>
                     <div class="col-12"><label class="form-label d-block">How urgent is it?</label><div class="d-flex flex-wrap gap-2">@foreach(\App\Models\MaintenanceRequest::PRIORITIES as $k => $v)<input type="radio" class="btn-check" name="priority" value="{{ $k }}" id="pr_{{ $k }}" @checked(old('priority', $r->priority ?? 'medium') === $k)><label class="btn btn-outline-primary btn-sm" for="pr_{{ $k }}">{{ $v }}</label>@endforeach</div></div>
-                    <details class="col-12 more" @if($r->exists || $errors->hasAny(['component_id', 'request_type', 'problem_category_id', 'shift_id', 'remarks'])) open @endif><summary>More details (optional)</summary><div class="row g-3 mt-0">
+                    <details class="col-12 more" @if($r->exists || $errors->hasAny(['component_id', 'request_type', 'problem_category_id', 'remarks'])) open @endif><summary>More details (optional)</summary><div class="row g-3 mt-0">
                     <div class="col-md-6"><label class="form-label required">Kind of work</label>
                         <select name="request_type" class="form-select" required>@foreach(\App\Models\MaintenanceRequest::TYPES as $k => $v)<option value="{{ $k }}" @selected(old('request_type', $r->request_type) == $k)>{{ $v }}</option>@endforeach</select></div>
                     <div class="col-md-6"><label class="form-label">Problem</label>
@@ -44,8 +44,6 @@
                             @foreach($assets as $a)@if($a->parent_id)<option value="{{ $a->id }}" data-parent="{{ $a->parent_id }}" @selected(old('component_id', $r->component_id) == $a->id)>{{ $a->asset_code }} - {{ $a->name }}</option>@endif @endforeach
                         </select>
                         <div class="form-text">Only components of the selected machine are listed.</div></div>
-                    <div class="col-md-6"><label class="form-label">Shift</label>
-                        <select name="shift_id" class="form-select"><option value="">-</option>@foreach($shifts as $s)<option value="{{ $s->id }}" @selected(old('shift_id', $r->shift_id) == $s->id)>{{ $s->name }} ({{ substr($s->start_time, 0, 5) }}–{{ substr($s->end_time, 0, 5) }})</option>@endforeach</select></div>
                         <div class="col-12"><div class="form-check form-switch"><input type="checkbox" name="production_affected" value="1" class="form-check-input" id="pa" @checked(old('production_affected', $r->production_affected))><label for="pa" class="form-check-label">Production is affected</label></div></div>
                     <div class="col-12"><label class="form-label">Remarks</label><textarea name="remarks" class="form-control" rows="2">{{ old('remarks', $r->remarks) }}</textarea></div>
                     </div></details>

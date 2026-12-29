@@ -24,7 +24,7 @@ class EfficiencyService
 {
     protected ?array $remembered = null;
 
-    public const GROUPS = ['total' => 'Whole period', 'day' => 'Day', 'week' => 'Week', 'month' => 'Month', 'shift' => 'Shift'];
+    public const GROUPS = ['total' => 'Whole period', 'day' => 'Day', 'week' => 'Week', 'month' => 'Month'];
 
     /**
      * Finished runs of the period. A run counts on its start day, except long ones (fermentation
@@ -55,7 +55,7 @@ class EfficiencyService
         $from = Carbon::parse($f['from'])->startOfDay();
         $to   = Carbon::parse($f['to'])->endOfDay();
 
-        return CapacityLog::with(['asset.department', 'asset.entity', 'process.department', 'shift', 'operator'])
+        return CapacityLog::with(['asset.department', 'asset.entity', 'process.department', 'operator'])
             ->where('is_running', false)
             ->where(fn ($q) => $q
                 ->where(fn ($s) => $s->where('hours_run', '<=', 24)->whereBetween('log_date', [$f['from'], $f['to']]))
@@ -114,7 +114,7 @@ class EfficiencyService
 
         return [
             'runs'         => $logs->unique('id')->count(),
-            'capacity_used'=> $size > 0 ? round($sized->sum(fn ($l) => $l->output_quantity / $l->rated_capacity) / $size * 100, 1) : null,
+            'capacity_used'=> $size > 0 ? round($sized->sum(fn ($l) => $l->filled()) / $size * 100, 1) : null,
             'hours'        => round($hours, 2),
             'standard'     => round($standard, 2),
             // Hours a machine ran longer than the standard time for what it made
@@ -182,8 +182,7 @@ class EfficiencyService
     protected function table(array $f, string $group, callable $entity): Collection
     {
         $logs = $this->logs($f)->filter(fn ($l) => $l->asset);
-        // Downtime has no shift, so it is left out of shift-wise rows
-        $down = $group === 'shift' ? collect() : $this->downtime($f)->filter(fn ($w) => $w->asset);
+        $down = $this->downtime($f)->filter(fn ($w) => $w->asset);
 
         $logGroups  = $logs->groupBy(fn ($l) => $this->period($l->log_date, $group, $l) . '|' . $entity($l->asset));
         $downGroups = $down->groupBy(fn ($w) => $this->period($w->closed_at, $group) . '|' . $entity($w->asset));
@@ -214,7 +213,6 @@ class EfficiencyService
             'day'   => $date->format('Y-m-d'),
             'week'  => $date->copy()->startOfWeek()->format('Y-m-d'),
             'month' => $date->format('Y-m'),
-            'shift' => $log?->shift?->name ?? 'No shift',
             default => 'all',
         };
     }
@@ -225,7 +223,6 @@ class EfficiencyService
             'day'   => Carbon::parse($period)->format('d M Y'),
             'week'  => Carbon::parse($period)->format('d M') . ' - ' . Carbon::parse($period)->addDays(6)->format('d M Y'),
             'month' => Carbon::parse($period . '-01')->format('M Y'),
-            'shift' => $period,
             default => 'Whole period',
         };
     }

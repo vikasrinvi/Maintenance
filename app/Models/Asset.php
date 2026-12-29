@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\HasAttachments;
 use App\Models\Concerns\HasHistory;
 use App\Models\Concerns\BelongsToEntity;
+use App\Support\Units;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -23,6 +24,7 @@ class Asset extends Model
         'purchase_date'         => 'date',
         'warranty_expiry_date'  => 'date',
         'current_running_hours' => 'decimal:2',
+        'is_demo'               => 'boolean',
     ];
 
     public const STATUSES = [
@@ -61,6 +63,12 @@ class Asset extends Model
     public function department(): BelongsTo
     {
         return $this->belongsTo(Department::class);
+    }
+
+    /** What this machine can do, from the ERP process list or set here. */
+    public function processes(): BelongsToMany
+    {
+        return $this->belongsToMany(Process::class, 'pm_asset_process')->withPivot(['capacity', 'unit', 'basis', 'hours'])->orderBy('name');
     }
 
     public function plant(): BelongsTo
@@ -153,13 +161,17 @@ class Asset extends Model
         }
     }
 
+    /** "200 kg in one batch (8 h)" */
+    public function capacityText(): string
+    {
+        return Units::text((float) $this->rated_capacity, $this->capacity_unit, $this->capacity_basis, (float) $this->capacity_hours);
+    }
+
     /** Rated capacity per hour, used by the capacity report. */
     public function ratedPerHour(): ?float
     {
-        if (!$this->rated_capacity || !$this->capacity_hours) {
-            return null;
-        }
-        return round($this->rated_capacity / $this->capacity_hours, 4);
+        [$quantity, $hours] = Units::rating((float) $this->rated_capacity, $this->capacity_basis, (float) $this->capacity_hours);
+        return $quantity && $hours ? round($quantity / $hours, 4) : null;
     }
 
     public function getImageUrlAttribute(): ?string

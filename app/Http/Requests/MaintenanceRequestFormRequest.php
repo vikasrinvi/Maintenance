@@ -26,7 +26,6 @@ class MaintenanceRequestFormRequest extends FormRequest
             'department_id'       => 'nullable|required_unless:subject_type,machine|exists:pm_departments,id',
             'request_type'        => ['required', Rule::in(array_keys(MaintenanceRequest::TYPES))],
             'priority'            => ['required', Rule::in(array_keys(MaintenanceRequest::PRIORITIES))],
-            'shift_id'            => 'nullable|exists:pm_shifts,id',
             'problem_description' => 'required|string|min:10|max:3000',
             'problem_category_id' => 'nullable|exists:pm_categories,id',
             'machine_stopped'     => 'boolean',

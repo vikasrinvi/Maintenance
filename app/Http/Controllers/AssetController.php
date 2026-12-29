@@ -9,12 +9,13 @@ use App\Models\AssetReading;
 use App\Models\Category;
 use App\Models\Department;
 use App\Models\Plant;
-use App\Models\Shift;
+use App\Models\Process;
 use App\Models\Spare;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Services\AttachmentService;
 use App\Services\ProductionLogService;
+use App\Support\Units;
 use Illuminate\Http\Request;
 
 class AssetController extends Controller
@@ -32,7 +33,7 @@ class AssetController extends Controller
 
         return view('assets.index', [
             'assets'      => $assets,
-            'departments' => Department::orderBy('name')->get(),
+            'departments' => Department::forLists()->get(),
             'categories'  => Category::ofType('asset')->get(),
         ]);
     }
@@ -67,15 +68,15 @@ class AssetController extends Controller
 
     public function show(Asset $asset)
     {
-        $asset->load(['category', 'department', 'plant', 'parent', 'children', 'readings.recorder', 'capacityLogs.shift',
-            'requests.requester', 'workOrders.technician', 'pmPlans.technician', 'bomItems.spare', 'attachments.uploader', 'history.user', 'compliances', 'amcContracts.vendor']);
+        $asset->load(['category', 'department', 'plant', 'parent', 'children', 'readings.recorder', 'capacityLogs.process',
+            'requests.requester', 'workOrders.technician', 'pmPlans.technician', 'bomItems.spare', 'attachments.uploader', 'history.user', 'compliances', 'amcContracts.vendor', 'processes']);
 
         return view('assets.show', [
             'asset'    => $asset,
             'spares'   => Spare::where('is_active', true)->orderBy('name')->get(),
             'vendors'  => Vendor::where('is_active', true)->orderBy('name')->get(),
-            'shifts'   => Shift::where('is_active', true)->get(),
             'users'    => User::where('is_active', true)->orderBy('name')->get(),
+            'otherProcesses' => Process::where('is_active', true)->whereNotIn('id', $asset->processes->modelKeys())->orderByRaw('department_id = ? DESC', [(int) $asset->department_id])->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -175,6 +176,26 @@ class AssetController extends Controller
         return back();
     }
 
+    /** Capacity of this machine in each process, where it differs from the machine's own. */
+    public function saveProcesses(Request $request, Asset $asset)
+    {
+        $data = $request->validate(['p' => 'nullable|array', 'p.*.capacity' => 'nullable|numeric|min:0', 'p.*.unit' => 'nullable|string|max:20', 'p.*.basis' => 'nullable|in:' . implode(',', array_keys(Units::BASIS)),
+            'p.*.hours' => 'nullable|numeric|min:0.01|max:9999', 'add' => 'nullable|exists:pm_processes,id']);
+        foreach ($asset->processes as $process) {
+            $row = $data['p'][$process->id] ?? null;
+            if ($row !== null) {
+                $own = ($row['capacity'] ?? 0) > 0;
+                $asset->processes()->updateExistingPivot($process->id, ['capacity' => $own ? $row['capacity'] : null, 'unit' => $own ? $row['unit'] : null, 'basis' => $own ? $row['basis'] : null, 'hours' => $row['hours'] ?? null]);
+            }
+        }
+        if (!empty($data['add'])) {
+            $asset->processes()->syncWithoutDetaching([$data['add']]);
+        }
+        $asset->logHistory('updated', 'Processes and capacity changed');
+        flash_toast('success', 'Saved. The new capacity counts for runs started from now on.');
+        return redirect()->to(route('assets.show', $asset) . '#tab-capacity');
+    }
+
     // ------------------------------------------------------------ BOM
 
     public function storeBom(Request $request, Asset $asset)
@@ -209,7 +230,7 @@ class AssetController extends Controller
         return [
             'companies'   => app(\App\Services\EntityContext::class)->options(),
             'categories'  => Category::ofType('asset')->get(),
-            'departments' => Department::orderBy('name')->get(),
+            'departments' => Department::forLists()->get(),
             'plants'      => Plant::orderBy('name')->get(),
             'parents'     => Asset::orderBy('asset_code')->get(['id', 'asset_code', 'name']),
         ];

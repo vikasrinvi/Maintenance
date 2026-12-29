@@ -31,7 +31,7 @@
                     <dt>Type</dt><dd>{{ \App\Models\MaintenanceRequest::TYPES[$r->request_type] ?? $r->request_type }}</dd>
                     <dt>Problem Category</dt><dd>{{ $r->problemCategory?->name ?? '-' }}</dd>
                     <dt>Requested By</dt><dd>{{ $r->requester->name }} <span class="text-muted small">({{ $r->requester->designation }})</span></dd>
-                    <dt>Date &amp; Shift</dt><dd>{{ show_datetime($r->request_date) }} {{ $r->shift ? '· ' . $r->shift->name : '' }}</dd>
+                    <dt>Date</dt><dd>{{ show_datetime($r->request_date) }}</dd>
                     <dt>Department</dt><dd>{{ $r->department?->name ?? '-' }}</dd>
                     <dt>Impact</dt><dd>{!! !$r->asset->exists ? '' : ($r->machine_stopped ? '<span class="badge text-bg-danger">Machine stopped</span>' : '<span class="badge text-bg-success">Machine running</span>') !!} {!! $r->production_affected ? '<span class="badge text-bg-warning">Production affected</span>' : '' !!}</dd>
                     @if($r->estimated_cost !== null)<dt>Estimated Cost</dt><dd>{{ money($r->estimated_cost) }}</dd>@endif

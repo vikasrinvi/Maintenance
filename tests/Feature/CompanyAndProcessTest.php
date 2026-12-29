@@ -259,8 +259,65 @@ class CompanyAndProcessTest extends TestCase
         $this->assertSame([0, 1], app(ErpSyncService::class)->run()['counts']['Machines']);
         $this->assertSame(['TEST MIXER 2', 150.0], [$a->fresh()->name, (float) $a->fresh()->rated_capacity]);
 
+        // Processes come with the machines that can do them; the time and capacity set here stay
+        $s->create('process_mast', function ($t) { $t->integer('id'); foreach (['PROCESS_CODE', 'PROCESS_NAME', 'EQPT_MASTER_ID', 'DEPT_CODE'] as $c) { $t->string($c)->nullable(); } $t->integer('ACTIVE'); });
+        $erp->table('process_mast')->insert([
+            ['id' => 5, 'PROCESS_CODE' => 'MX', 'PROCESS_NAME' => 'MIXING  TEST', 'EQPT_MASTER_ID' => '1, 999', 'DEPT_CODE' => 'Z1', 'ACTIVE' => 1],
+            ['id' => 6, 'PROCESS_CODE' => 'MX2', 'PROCESS_NAME' => 'MIXING TEST', 'EQPT_MASTER_ID' => '', 'DEPT_CODE' => 'Z1', 'ACTIVE' => 1],
+        ]);
+        $sync = app(ErpSyncService::class);
+        $this->assertStringContainsString('1 of its machines are not', implode(' ', $sync->run()['warnings']));
+        $mix = Process::where('erp_id', 5)->sole();
+        $machine = Asset::where('erp_id', 1)->sole();
+        $this->assertSame(['MIXING TEST', [$machine->id]], [$mix->name, $mix->machines->modelKeys()]);
+        $this->assertSame('MIXING TEST (MX2)', Process::where('erp_id', 6)->sole()->name);
+        $mix->update(['standard_hours' => 7]);
+        $mix->machines()->updateExistingPivot($machine->id, ['capacity' => 90, 'unit' => 'kg', 'basis' => 'hour']);
+        $this->assertSame([0, 0], $sync->run()['counts']['Processes']);
+        $this->assertEquals([7, 90], [$mix->fresh()->standard_hours, $mix->machines()->first()->pivot->capacity]);
+
         $this->as('manager')->post('/admin/erp/sync')->assertForbidden();
         $this->as('admin')->from('/admin/erp')->post('/admin/erp/sync')->assertRedirect('/admin/erp');
         $this->as('admin')->get('/admin/erp')->assertOk()->assertSee('Gamma');
+    }
+
+    public function test_capacity_in_different_terms_and_pauses(): void
+    {
+        $asset = Asset::where('asset_code', 'GRD-01')->first(); // 200 kg in one batch of 8 h
+        $process = Process::create(['department_id' => $asset->department_id, 'name' => 'Tablet making', 'is_active' => true]);
+        $this->as('admin')->put("/assets/{$asset->id}/processes", ['add' => $process->id])->assertSessionHasNoErrors();
+        $this->as('admin')->put("/assets/{$asset->id}/processes", ['p' => [$process->id => ['capacity' => 100, 'unit' => 'pcs', 'basis' => 'minute', 'hours' => null]]])->assertSessionHasNoErrors();
+        $this->as('manager')->get('/production')->assertOk()->assertSee('100 pcs every minute', false);
+
+        // 100 a minute = 6000 an hour. Three hours with one hour of pause = two hours of work
+        $noon = Carbon::parse(today()->toDateString() . ' 12:00');
+        Carbon::setTestNow($noon);
+        $this->as('manager')->post('/production/start', ['asset_id' => $asset->id, 'process_id' => $process->id])->assertSessionHasNoErrors();
+        $run = CapacityLog::where('is_running', true)->sole();
+        Carbon::setTestNow($noon->copy()->addHour());
+        $this->as('manager')->post("/production/{$run->id}/pause", ['reason' => 'lunch'])->assertSessionHasNoErrors();
+        $this->as('manager')->post("/production/{$run->id}/pause", ['reason' => 'lunch'])->assertSessionHasErrors('run');
+        Carbon::setTestNow($noon->copy()->addHours(2));
+        $this->assertSame(60, $run->fresh()->workedMinutes());
+        $this->as('manager')->post("/production/{$run->id}/resume")->assertSessionHasNoErrors();
+        Carbon::setTestNow($noon->copy()->addHours(3));
+        $stop = function (array $d) use (&$run) { return $this->as('manager')->post("/production/{$run->id}/stop", $d + ['stop_reason' => 'completed']); };
+        $stop(['output_quantity' => 5, 'output_unit' => 'kg'])->assertSessionHasErrors('output_unit');
+        $stop(['output_quantity' => 750, 'output_unit' => 'dozen'])->assertSessionHasNoErrors();
+        $run->refresh();
+        $this->assertEquals([2, 9000, 75, '750 dozen'], [$run->hours_run, $run->output_quantity, $run->efficiency(), $run->outputText()]);
+        $m = app(EfficiencyService::class)->measure(collect([$run]));
+        $this->assertEquals([75, 75], [$m['efficiency'], $m['capacity_used']]);
+
+        // Stopped while paused: the pause does not count either
+        $this->as('manager')->post('/production/start', ['asset_id' => $asset->id])->assertSessionHasNoErrors();
+        $run = CapacityLog::where('is_running', true)->sole();
+        Carbon::setTestNow($noon->copy()->addHours(5));
+        $this->as('manager')->post("/production/{$run->id}/pause", ['reason' => 'power_cut']);
+        Carbon::setTestNow($noon->copy()->addHours(6));
+        $stop(['output_quantity' => 0.05, 'output_unit' => 'tonne'])->assertSessionHasNoErrors();
+        $run->refresh();
+        $this->assertEquals([2, 50, 100], [$run->hours_run, $run->output_quantity, $run->efficiency()]);
+        Carbon::setTestNow();
     }
 }

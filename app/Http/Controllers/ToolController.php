@@ -155,6 +155,6 @@ class ToolController extends Controller
 
     protected function departments()
     {
-        return Department::where('is_active', true)->orderBy('name')->get(['id', 'name']);
+        return Department::forLists()->get(['id', 'name']);
     }
 }

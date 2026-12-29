@@ -9,13 +9,16 @@ use Illuminate\Console\Command;
 /** php artisan demo:showcase - sample work on your own machines, to show the software. */
 class DemoShowcase extends Command
 {
-    protected $signature = 'demo:showcase';
+    protected $signature = 'demo:showcase {--fresh : Remove the old demo first, so all dates are of today}';
     protected $description = 'Fill the app with seven months of sample work on the machines from the ERP';
 
     public function handle(ShowcaseService $service): int
     {
         if (!Asset::exists() && $this->call('erp:sync') !== self::SUCCESS) {
             return self::FAILURE;
+        }
+        if ($this->option('fresh') && ShowcaseService::active()) {
+            $service->clear();
         }
         $this->info('Making sample data, this takes about a minute...');
         try {
