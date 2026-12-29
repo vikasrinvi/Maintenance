@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasHistory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Role extends Model
 {
+    use HasHistory;
+
     protected $table = 'pm_roles';
     protected $guarded = ['id'];
     protected $casts = ['is_system' => 'boolean'];

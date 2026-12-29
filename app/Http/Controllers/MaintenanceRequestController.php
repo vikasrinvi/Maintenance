@@ -13,7 +13,12 @@ use App\Models\Shift;
 use App\Models\Spare;
 use App\Models\Vendor;
 use App\Services\ApprovalWorkflowService;
+use App\Services\AttachmentService;
 use App\Services\MaintenanceRequestService;
+use App\Services\RequestTrackingService;
+use App\Services\WorkOrderService;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 
 class MaintenanceRequestController extends Controller
@@ -28,9 +33,10 @@ class MaintenanceRequestController extends Controller
     {
         $user = $request->user();
 
-        $query = MaintenanceRequest::with(['asset', 'requester', 'department'])
+        $query = MaintenanceRequest::with(['asset', 'requester', 'department', 'workOrder.technician'])
             ->when($request->q, fn ($q, $v) => $q->where(fn ($s) => $s->where('request_no', 'like', "%$v%")->orWhere('problem_description', 'like', "%$v%")))
             ->when($request->status, fn ($q, $v) => $q->where('status', $v))
+            ->when($request->stage, fn ($q, $v) => $q->whereIn('status', explode(',', $v)))
             ->when($request->open, fn ($q) => $q->whereNotIn('status', ['closed', 'cancelled', 'rejected']))
             ->when($request->priority, fn ($q, $v) => $q->where('priority', $v))
             ->when($request->request_type, fn ($q, $v) => $q->where('request_type', $v))
@@ -40,10 +46,8 @@ class MaintenanceRequestController extends Controller
             ->when($request->to, fn ($q, $v) => $q->whereDate('request_date', '<=', $v))
             ->when($request->mine, fn ($q) => $q->where('requested_by', $user->id));
 
-        // "Employee" level users only see their own requests
-        if (!$user->hasAnyPermission(['pm.requests.manage', 'pm.requests.inspect', 'pm.requests.assess', 'pm.requests.approve', 'pm.workorders.view', 'pm.reports.view'])) {
-            $query->where('requested_by', $user->id);
-        }
+        // Employees see their own requests, department heads their department, the maintenance team everything
+        $query->visibleTo($user);
 
         $requests = $query->orderByRaw("FIELD(priority,'critical','high','medium','low')")->latest('request_date')->paginate(20)->withQueryString();
 
@@ -62,18 +66,14 @@ class MaintenanceRequestController extends Controller
 
     public function store(MaintenanceRequestFormRequest $request)
     {
-        $mr = $this->requests->create($request->validated(), $request->file('attachments'));
+        $mr = $this->requests->create(Arr::except($request->validated(), ['attachments', 'doc_type']), $request->file('attachments'), $request->input('doc_type'));
         flash_toast('success', 'Request ' . $mr->request_no . ' submitted. Inspector has been notified.');
         return redirect()->route('requests.show', $mr);
     }
 
     public function show(MaintenanceRequest $maintenanceRequest)
     {
-        $user = auth()->user();
-        if (!$user->hasAnyPermission(['pm.requests.manage', 'pm.requests.inspect', 'pm.requests.assess', 'pm.requests.approve', 'pm.workorders.view', 'pm.reports.view'])
-            && $maintenanceRequest->requested_by !== $user->id) {
-            abort(403, 'You can only view your own requests.');
-        }
+        abort_unless($maintenanceRequest->isVisibleTo(auth()->user()), 403, 'You do not have permission to view this request.');
 
         $maintenanceRequest->load(['asset', 'component', 'department', 'requester', 'shift', 'problemCategory', 'emergencyApprover',
             'inspections.inspector', 'inspections.attachments', 'assessments.assessor', 'assessments.vendor', 'assessments.spares.spare', 'assessments.attachments',
@@ -81,6 +81,8 @@ class MaintenanceRequestController extends Controller
 
         return view('requests.show', [
             'r'       => $maintenanceRequest,
+            'stages'  => RequestTrackingService::stages($maintenanceRequest),
+            'files'   => $maintenanceRequest->allAttachments(),
             'spares'  => Spare::where('is_active', true)->orderBy('name')->get(),
             'vendors' => Vendor::where('is_active', true)->orderBy('name')->get(),
         ]);
@@ -95,7 +97,7 @@ class MaintenanceRequestController extends Controller
     public function update(MaintenanceRequestFormRequest $request, MaintenanceRequest $maintenanceRequest)
     {
         abort_unless($maintenanceRequest->canBeEditedBy(auth()->user()), 403, 'This request can no longer be edited.');
-        $this->requests->update($maintenanceRequest, $request->validated(), $request->file('attachments'));
+        $this->requests->update($maintenanceRequest, Arr::except($request->validated(), ['attachments', 'doc_type']), $request->file('attachments'), $request->input('doc_type'));
         flash_toast('success', 'Request updated.');
         return redirect()->route('requests.show', $maintenanceRequest);
     }
@@ -104,18 +106,18 @@ class MaintenanceRequestController extends Controller
 
     public function storeInspection(InspectionRequest $request, MaintenanceRequest $maintenanceRequest)
     {
-        $this->workflow->recordInspection($maintenanceRequest, $request->validated(), $request->file('attachments'));
+        $this->workflow->recordInspection($maintenanceRequest, Arr::except($request->validated(), ['attachments', 'doc_type']), $request->file('attachments'), $request->input('doc_type'));
         flash_toast('success', $request->recommendation === 'reject' ? 'Request rejected at inspection.' : 'Inspection recorded. Sent for technical assessment.');
         return redirect()->route('requests.show', $maintenanceRequest);
     }
 
     public function storeAssessment(AssessmentRequest $request, MaintenanceRequest $maintenanceRequest)
     {
-        $data = $request->validated();
+        $data = Arr::except($request->validated(), ['attachments', 'doc_type']);
         $spares = $data['spares'] ?? [];
         unset($data['spares']);
 
-        $this->workflow->recordAssessment($maintenanceRequest, $data, $spares, $request->file('attachments'));
+        $this->workflow->recordAssessment($maintenanceRequest, $data, $spares, $request->file('attachments'), $request->input('doc_type'));
         flash_toast('success', 'Technical assessment saved. Sent for budget approval.');
         return redirect()->route('requests.show', $maintenanceRequest);
     }
@@ -126,9 +128,12 @@ class MaintenanceRequestController extends Controller
             'action'        => 'required|in:approved,rejected,sent_back',
             'approved_cost' => 'nullable|numeric|min:0',
             'remarks'       => 'required|string|min:3|max:2000',
-        ]);
+        ] + AttachmentService::stepRules());
 
-        $this->workflow->decide($maintenanceRequest, $data['action'], $data['remarks'], isset($data['approved_cost']) ? (float) $data['approved_cost'] : null);
+        DB::transaction(function () use ($request, $maintenanceRequest, $data) {
+            $this->workflow->decide($maintenanceRequest, $data['action'], $data['remarks'], isset($data['approved_cost']) ? (float) $data['approved_cost'] : null);
+            AttachmentService::storeStep($maintenanceRequest, $request, 'approval');
+        });
 
         flash_toast('success', match ($data['action']) {
             'approved'  => 'Request approved and work order generated.',
@@ -140,25 +145,28 @@ class MaintenanceRequestController extends Controller
 
     public function emergency(Request $request, MaintenanceRequest $maintenanceRequest)
     {
-        $data = $request->validate(['emergency_reason' => 'required|string|min:10|max:2000']);
+        $data = $request->validate(['emergency_reason' => 'required|string|min:10|max:2000'] + AttachmentService::stepRules());
         $this->workflow->emergencyApprove($maintenanceRequest, $data['emergency_reason']);
+        AttachmentService::storeStep($maintenanceRequest, $request, 'approval');
         flash_toast('warning', 'Emergency work order generated. A retrospective review is required.');
         return redirect()->route('requests.show', $maintenanceRequest);
     }
 
     public function emergencyReview(Request $request, MaintenanceRequest $maintenanceRequest)
     {
-        $data = $request->validate(['remarks' => 'required|string|min:3|max:2000']);
+        $data = $request->validate(['remarks' => 'required|string|min:3|max:2000'] + AttachmentService::stepRules());
         $this->workflow->emergencyReview($maintenanceRequest, $data['remarks']);
+        AttachmentService::storeStep($maintenanceRequest, $request, 'approval');
         flash_toast('success', 'Emergency review recorded.');
         return back();
     }
 
     public function resubmit(Request $request, MaintenanceRequest $maintenanceRequest)
     {
-        abort_unless($maintenanceRequest->status === 'sent_back', 403);
-        $data = $request->validate(['remarks' => 'required|string|min:3|max:2000']);
+        abort_unless($maintenanceRequest->canBeResubmittedBy($request->user()), 403, 'Only the requester or the technical expert can re-submit this request.');
+        $data = $request->validate(['remarks' => 'required|string|min:3|max:2000'] + AttachmentService::stepRules());
         $this->requests->resubmit($maintenanceRequest, $data['remarks']);
+        AttachmentService::storeStep($maintenanceRequest, $request, 'approval');
         flash_toast('success', 'Request re-submitted for approval.');
         return back();
     }
@@ -171,9 +179,40 @@ class MaintenanceRequestController extends Controller
             flash_toast('error', 'Cancel the work order first.');
             return back();
         }
-        $data = $request->validate(['reason' => 'required|string|min:3|max:1000']);
+        $data = $request->validate(['reason' => 'required|string|min:3|max:1000'] + AttachmentService::stepRules());
+        $stage = RequestTrackingService::stageFor($maintenanceRequest->status);
         $this->requests->cancel($maintenanceRequest, $data['reason']);
+        AttachmentService::storeStep($maintenanceRequest, $request, $stage);
         flash_toast('success', 'Request cancelled.');
+        return back();
+    }
+
+    /** Anyone who can see the request may add a remark or a file at any step, also after it is closed (late bills). */
+    public function storeNote(Request $request, MaintenanceRequest $maintenanceRequest)
+    {
+        abort_unless($maintenanceRequest->isVisibleTo($request->user()), 403);
+        $data = $request->validate(['note' => 'nullable|required_without:attachments|string|max:2000'] + AttachmentService::stepRules());
+        $count = count($request->file('attachments', []));
+
+        AttachmentService::storeStep($maintenanceRequest, $request, RequestTrackingService::stageFor($maintenanceRequest->status));
+        $maintenanceRequest->logHistory('note', trim(($data['note'] ?? '') . ($count ? ' [' . $count . ' file(s) added]' : '')));
+        if ($maintenanceRequest->requested_by !== $request->user()->id) {
+            \App\Services\NotificationService::notifyUser($maintenanceRequest->requested_by, 'request_note',
+                'New remark on ' . $maintenanceRequest->request_no, \Illuminate\Support\Str::limit($data['note'] ?? 'File added', 150), route('requests.show', $maintenanceRequest));
+        }
+        flash_toast('success', 'Added to the request.');
+        return back();
+    }
+
+    /** New work order for an approved request whose earlier work order was cancelled. */
+    public function recreateWorkOrder(MaintenanceRequest $maintenanceRequest, WorkOrderService $workOrders)
+    {
+        $workOrder = DB::transaction(function () use ($maintenanceRequest, $workOrders) {
+            $locked = MaintenanceRequest::whereKey($maintenanceRequest->id)->lockForUpdate()->first();
+            abort_unless($locked->status === 'approved' && $locked->workOrders()->where('status', '!=', 'cancelled')->doesntExist(), 422, 'This request already has a work order.');
+            return $workOrders->createFromRequest($locked, $locked->is_emergency ? 'emergency' : 'request');
+        });
+        flash_toast('success', 'Work order ' . $workOrder->wo_no . ' created.');
         return back();
     }
 

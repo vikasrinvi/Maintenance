@@ -28,8 +28,7 @@ class MaintenanceRequestFormRequest extends FormRequest
             'machine_stopped'     => 'boolean',
             'production_affected' => 'boolean',
             'remarks'             => 'nullable|string|max:2000',
-            'attachments.*'       => 'nullable|' . AttachmentService::rule(),
-        ];
+        ] + AttachmentService::stepRules();
     }
 
     protected function prepareForValidation(): void

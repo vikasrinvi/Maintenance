@@ -26,6 +26,7 @@ trait HasHistory
             'to_status'   => $to,
             'remarks'     => $remarks,
             'changes'     => $changes,
+            'created_at'  => now(), // app time zone, not the database server's
         ]);
     }
 }

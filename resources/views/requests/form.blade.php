@@ -45,7 +45,7 @@
         <div class="col-lg-4">
             <div class="card">
                 <div class="card-header">Photograph / Attachment</div>
-                <div class="card-body">@include('partials.upload-field', ['label' => 'Photos of the problem, documents'])</div>
+                <div class="card-body">@include('partials.step-files')</div>
             </div>
             <div class="card"><div class="card-body d-grid gap-2">
                 <button class="btn btn-primary"><i class="bi bi-send me-1"></i> {{ $r->exists ? 'Update Request' : 'Submit Request' }}</button>

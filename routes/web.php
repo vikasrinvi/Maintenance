@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\AuditController;
 use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\DepartmentController;
+use App\Http\Controllers\Admin\ImportController;
 use App\Http\Controllers\Admin\LogTypeController;
 use App\Http\Controllers\Admin\PlantController;
 use App\Http\Controllers\Admin\RoleController;
@@ -14,6 +15,7 @@ use App\Http\Controllers\AmcController;
 use App\Http\Controllers\AssetController;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\ProfileController;
 use App\Http\Controllers\CalibrationController;
 use App\Http\Controllers\ChecklistController;
@@ -22,8 +24,10 @@ use App\Http\Controllers\DailyLogController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MaintenanceRequestController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\PmCalendarController;
 use App\Http\Controllers\PmPlanController;
 use App\Http\Controllers\PmScheduleController;
+use App\Http\Controllers\ProductionLogController;
 use App\Http\Controllers\PurchaseRequestController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SafetyPermitController;
@@ -47,6 +51,10 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('guest')->group(function () {
     Route::get('login', [LoginController::class, 'showLoginForm'])->name('login');
     Route::post('login', [LoginController::class, 'login'])->name('login.attempt');
+    Route::get('forgot-password', [PasswordResetController::class, 'request'])->name('password.request');
+    Route::post('forgot-password', [PasswordResetController::class, 'email'])->name('password.email')->middleware('throttle:5,1');
+    Route::get('reset-password/{token}', [PasswordResetController::class, 'form'])->name('password.reset');
+    Route::post('reset-password', [PasswordResetController::class, 'reset'])->name('password.update')->middleware('throttle:10,1');
 });
 Route::post('logout', [LoginController::class, 'logout'])->middleware('auth')->name('logout');
 
@@ -62,7 +70,8 @@ Route::middleware('auth')->group(function () {
     Route::post('notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
     Route::post('notifications/{notification}/read', [NotificationController::class, 'read'])->name('notifications.read');
 
-    // Attachments (owner check inside the controller)
+    // Attachments (the controller checks the permission of the record the file belongs to)
+    Route::get('attachments/{attachment}/view', [AttachmentController::class, 'view'])->name('attachments.view');
     Route::get('attachments/{attachment}/download', [AttachmentController::class, 'download'])->name('attachments.download');
     Route::delete('attachments/{attachment}', [AttachmentController::class, 'destroy'])->name('attachments.destroy');
 
@@ -96,6 +105,7 @@ Route::middleware('auth')->group(function () {
     Route::middleware('permission:pm.requests.view')->group(function () {
         Route::get('requests', [MaintenanceRequestController::class, 'index'])->name('requests.index');
         Route::get('requests/{maintenanceRequest}', [MaintenanceRequestController::class, 'show'])->name('requests.show');
+        Route::post('requests/{maintenanceRequest}/notes', [MaintenanceRequestController::class, 'storeNote'])->name('requests.notes.store');
     });
     Route::middleware('permission:pm.requests.create')->group(function () {
         Route::get('requests/create', [MaintenanceRequestController::class, 'create'])->name('requests.create');
@@ -107,6 +117,7 @@ Route::middleware('auth')->group(function () {
         Route::post('requests/{maintenanceRequest}/resubmit', [MaintenanceRequestController::class, 'resubmit'])->name('requests.resubmit');
         Route::post('requests/{maintenanceRequest}/cancel', [MaintenanceRequestController::class, 'cancel'])->name('requests.cancel');
     });
+    Route::post('requests/{maintenanceRequest}/work-order', [MaintenanceRequestController::class, 'recreateWorkOrder'])->name('requests.work-order')->middleware('permission:pm.workorders.create|pm.workorders.assign');
     Route::post('requests/{maintenanceRequest}/inspection', [MaintenanceRequestController::class, 'storeInspection'])->name('requests.inspection')->middleware('permission:pm.requests.inspect');
     Route::post('requests/{maintenanceRequest}/assessment', [MaintenanceRequestController::class, 'storeAssessment'])->name('requests.assessment')->middleware('permission:pm.requests.assess');
     Route::post('requests/{maintenanceRequest}/approval', [MaintenanceRequestController::class, 'storeApproval'])->name('requests.approval')->middleware('permission:pm.requests.approve');
@@ -139,10 +150,20 @@ Route::middleware('auth')->group(function () {
     Route::post('work-orders/{workOrder}/cancel', [WorkOrderController::class, 'cancel'])->name('work-orders.cancel')->middleware('permission:pm.workorders.cancel');
     Route::post('work-orders/{workOrder}/vendor-service', [WorkOrderController::class, 'storeVendorService'])->name('work-orders.vendor-service.store')->middleware('permission:pm.workorders.execute|pm.amc.manage');
 
+    // ------------------------------------------------------------------ Machine running log
+    Route::get('production', [ProductionLogController::class, 'index'])->name('production.index')->middleware('permission:pm.production.view');
+    Route::middleware('permission:pm.production.manage')->group(function () {
+        Route::post('production', [ProductionLogController::class, 'store'])->name('production.store');
+        Route::get('production/{run}/edit', [ProductionLogController::class, 'edit'])->name('production.edit');
+        Route::put('production/{run}', [ProductionLogController::class, 'update'])->name('production.update');
+        Route::delete('production/{run}', [ProductionLogController::class, 'destroy'])->name('production.destroy');
+    });
+
     // ------------------------------------------------------------------ Preventive maintenance
     Route::middleware('permission:pm.pm.view')->group(function () {
         Route::get('pm/plans', [PmPlanController::class, 'index'])->name('pm.plans.index');
         Route::get('pm/plans/{plan}', [PmPlanController::class, 'show'])->name('pm.plans.show');
+        Route::get('pm/calendar', PmCalendarController::class)->name('pm.calendar');
         Route::get('pm/schedules', [PmScheduleController::class, 'index'])->name('pm.schedules.index');
         Route::get('pm/logs', [PmScheduleController::class, 'logs'])->name('pm.logs.index');
         Route::get('pm/logs/{log}', [PmScheduleController::class, 'showLog'])->name('pm.logs.show');
@@ -306,6 +327,11 @@ Route::middleware('auth')->group(function () {
             Route::resource('log-types', LogTypeController::class)->except(['show']);
             Route::get('settings', [SettingController::class, 'edit'])->name('settings.edit');
             Route::put('settings', [SettingController::class, 'update'])->name('settings.update');
+        });
+        Route::middleware('permission:pm.import.manage')->group(function () {
+            Route::get('import', [ImportController::class, 'index'])->name('import.index');
+            Route::post('import', [ImportController::class, 'store'])->name('import.store');
+            Route::get('import/template/{type}', [ImportController::class, 'template'])->name('import.template');
         });
         Route::get('audit', [AuditController::class, 'index'])->name('audit.index')->middleware('permission:pm.audit.view');
     });

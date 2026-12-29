@@ -21,6 +21,7 @@ class MaintenanceRequest extends Model
         'machine_stopped'       => 'boolean',
         'production_affected'   => 'boolean',
         'is_emergency'          => 'boolean',
+        'stage_changed_at'      => 'datetime',
         'emergency_reviewed'    => 'boolean',
         'emergency_approved_at' => 'datetime',
         'closed_at'             => 'datetime',
@@ -60,6 +61,53 @@ class MaintenanceRequest extends Model
         'closed'             => 'Closed',
         'cancelled'          => 'Cancelled',
     ];
+
+    /** Any one of these permissions shows requests of all departments. */
+    public const SEE_ALL = ['pm.requests.view_all', 'pm.requests.manage', 'pm.requests.inspect', 'pm.requests.assess', 'pm.requests.approve', 'pm.workorders.view', 'pm.reports.view'];
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $request) {
+            if ($request->isDirty('status')) {
+                $request->stage_changed_at = now();
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------- Who may see it
+
+    public function scopeVisibleTo($query, User $user)
+    {
+        if ($user->seesAllRequests()) {
+            return $query;
+        }
+        return $query->where(function ($q) use ($user) {
+            $q->where('requested_by', $user->id);
+            if ($user->departmentLimit()) {
+                $q->orWhere('department_id', $user->department_id);
+            }
+        });
+    }
+
+    public function isVisibleTo(User $user): bool
+    {
+        return $user->seesAllRequests()
+            || $this->requested_by === $user->id
+            || ($user->departmentLimit() && $this->department_id === $user->department_id);
+    }
+
+    /** Files of the request itself plus those of its inspections, assessments and work orders. */
+    public function allAttachments(): \Illuminate\Support\Collection
+    {
+        $this->loadMissing(['attachments.uploader', 'inspections.attachments.uploader', 'assessments.attachments.uploader', 'workOrders.attachments.uploader']);
+        $withStage = fn ($files, $stage) => $files->each(fn ($f) => $f->stage ??= $stage);
+
+        return $withStage($this->attachments, 'raised')->toBase()
+            ->concat($this->inspections->flatMap(fn ($i) => $withStage($i->attachments, 'inspection')))
+            ->concat($this->assessments->flatMap(fn ($a) => $withStage($a->attachments, 'assessment')))
+            ->concat($this->workOrders->flatMap(fn ($w) => $withStage($w->attachments, 'repair')))
+            ->sortBy('id')->values();
+    }
 
     // ---------------------------------------------------------------- Relations
 
@@ -143,6 +191,12 @@ class MaintenanceRequest extends Model
     public function isOpen(): bool
     {
         return !in_array($this->status, ['closed', 'cancelled', 'rejected']);
+    }
+
+    public function canBeResubmittedBy(User $user): bool
+    {
+        return $this->status === 'sent_back'
+            && ($this->requested_by === $user->id || $user->hasAnyPermission(['pm.requests.assess', 'pm.requests.manage']));
     }
 
     public function canBeEditedBy(User $user): bool

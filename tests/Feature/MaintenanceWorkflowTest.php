@@ -131,7 +131,7 @@ class MaintenanceWorkflowTest extends TestCase
 
     public function test_permit_required_work_order_cannot_start_without_active_permit(): void
     {
-        $wo = WorkOrder::where('wo_no', 'WO-2026-0001')->firstOrFail(); // seeded with permit_required = true
+        $wo = WorkOrder::where('permit_required', true)->whereNotIn('status', ['closed', 'cancelled'])->firstOrFail(); // seeded with permit_required = true
         $this->assertTrue($wo->permit_required);
         $tech = $this->user('technician@plant.com');
 

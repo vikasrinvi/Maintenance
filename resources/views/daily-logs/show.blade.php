@@ -2,7 +2,7 @@
 @section('title', $log->log_no)
 @section('page-title'){{ $log->log_no }} – {{ $log->logType->name }} {!! $log->is_abnormal ? status_badge('danger', 'Abnormal') : '' !!}@endsection
 @section('breadcrumb')<li class="breadcrumb-item"><a href="{{ route('daily-logs.index') }}">Daily Logs</a></li><li class="breadcrumb-item active">{{ $log->log_no }}</li>@endsection
-@section('page-actions')@can('pm.logs.manage')<a href="{{ route('daily-logs.edit', $log) }}" class="btn btn-primary btn-sm"><i class="bi bi-pencil me-1"></i> Edit</a>@endcan@endsection
+@section('page-actions')@can('pm.logs.manage')<a href="{{ route('daily-logs.edit', $log) }}" class="btn btn-primary btn-sm"><i class="bi bi-pencil me-1"></i> Edit</a>@endcan @endsection
 @section('content')
 <div class="row g-3"><div class="col-lg-8">
     <div class="card"><div class="card-body"><dl class="detail-list">

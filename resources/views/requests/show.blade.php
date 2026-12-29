@@ -15,28 +15,8 @@
 @endsection
 
 @section('content')
-@php
-$steps = [
-    ['Raised', 'bi-send', ['submitted']],
-    ['Inspection', 'bi-search', ['inspection_pending']],
-    ['Technical Assessment', 'bi-clipboard-data', ['assessment_pending']],
-    ['Budget Approval', 'bi-cash-coin', ['approval_pending', 'sent_back']],
-    ['Work Order', 'bi-clipboard-check', ['approved', 'work_order_created', 'in_progress']],
-    ['Verification', 'bi-patch-check', ['verification_pending']],
-    ['Closed', 'bi-check2-circle', ['closed']],
-];
-$order = ['submitted' => 0, 'inspection_pending' => 1, 'assessment_pending' => 2, 'approval_pending' => 3, 'sent_back' => 3, 'approved' => 4, 'work_order_created' => 4, 'in_progress' => 4, 'verification_pending' => 5, 'closed' => 6];
-$current = $order[$r->status] ?? -1;
-$dead = in_array($r->status, ['rejected', 'cancelled']);
-@endphp
-<div class="card"><div class="card-body py-3">
-    <div class="stepper">
-        @foreach($steps as $i => [$label, $icon, $statuses])
-        <div class="step {{ $dead ? ($i < ($r->inspections->isNotEmpty() ? 2 : 1) ? 'done' : '') : ($i < $current ? 'done' : ($i == $current ? 'current' : '')) }}"><i class="bi {{ $icon }}"></i>{{ $label }}</div>
-        @endforeach
-        @if($dead)<div class="step rejected"><i class="bi bi-x-octagon"></i>{{ status_label($r->status) }}</div>@endif
-    </div>
-</div></div>
+@if($errors->any())<div class="alert alert-danger">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>@endif
+@include('partials.requests.tracker')
 
 <div class="row g-3">
     <div class="col-xl-8">
@@ -58,7 +38,7 @@ $dead = in_array($r->status, ['rejected', 'cancelled']);
                 </dl>
                 <div class="border rounded p-3 bg-light"><strong class="small text-muted d-block mb-1">PROBLEM DESCRIPTION</strong>{{ $r->problem_description }}</div>
                 @if($r->remarks)<div class="small text-muted mt-2"><strong>Remarks:</strong> {{ $r->remarks }}</div>@endif
-                @if($r->attachments->isNotEmpty())<div class="mt-3">@include('partials.attachments', ['attachments' => $r->attachments, 'canDelete' => $r->canBeEditedBy(auth()->user())])</div>@endif
+                @if($r->attachments->where('stage', 'raised')->isNotEmpty())<div class="mt-3">@include('partials.attachments', ['attachments' => $r->attachments->where('stage', 'raised'), 'canDelete' => $r->canBeEditedBy(auth()->user())])</div>@endif
                 @if($r->closure_remarks)<div class="alert alert-{{ $r->status === 'closed' ? 'success' : 'secondary' }} mt-3 mb-0 small"><strong>{{ status_label($r->status) }}:</strong> {{ $r->closure_remarks }} <span class="text-muted">— {{ show_datetime($r->closed_at) }}</span></div>@endif
             </div>
         </div>
@@ -75,8 +55,9 @@ $dead = in_array($r->status, ['rejected', 'cancelled']);
                 </dl>
                 @can('pm.requests.emergency')
                 @if(!$r->emergency_reviewed)
-                <form method="POST" action="{{ route('requests.emergency-review', $r) }}" class="row g-2">@csrf
+                <form method="POST" action="{{ route('requests.emergency-review', $r) }}" enctype="multipart/form-data" class="row g-2">@csrf
                     <div class="col-md-9"><input name="remarks" class="form-control" placeholder="Technical and administrative review remarks" required></div>
+                    <div class="col-md-9">@include('partials.step-files', ['type' => 'report'])</div>
                     <div class="col-md-3"><button class="btn btn-outline-danger w-100">Record Review</button></div>
                 </form>
                 @endif
@@ -102,7 +83,7 @@ $dead = in_array($r->status, ['rejected', 'cancelled']);
                     <div class="col-md-6"><label class="form-label">Temporary Solution Applied</label><input name="temporary_solution" class="form-control"></div>
                     <div class="col-md-6"><label class="form-label">Required Action</label><textarea name="required_action" class="form-control" rows="2"></textarea></div>
                     <div class="col-md-6"><label class="form-label">Inspection Remarks</label><textarea name="remarks" class="form-control" rows="2"></textarea></div>
-                    <div class="col-md-6">@include('partials.upload-field', ['label' => 'Photographs'])</div>
+                    <div class="col-md-6">@include('partials.step-files')</div>
                     <div class="col-md-6">
                         <label class="form-label required">Recommendation</label>
                         <select name="recommendation" class="form-select" data-toggle-target="#rejectReason" data-toggle-values="reject"><option value="proceed">Proceed to technical assessment</option><option value="reject">Reject request (invalid)</option></select>
@@ -152,7 +133,7 @@ $dead = in_array($r->status, ['rejected', 'cancelled']);
                     <div class="col-md-3"><label class="form-label">Est. External Service Cost</label><input type="number" step="0.01" name="estimated_service_cost" class="form-control" value="0" data-sum="est"></div>
                     <div class="col-md-12"><div class="alert alert-light border mb-0">Total estimated cost: <strong>{{ setting('pm.currency_symbol', '₹') }} <span data-sum-total="est">0.00</span></strong></div></div>
                     <div class="col-md-8"><label class="form-label">Technical Recommendation</label><textarea name="recommendation" class="form-control" rows="2"></textarea></div>
-                    <div class="col-md-4">@include('partials.upload-field', ['label' => 'Attachments'])</div>
+                    <div class="col-md-4">@include('partials.step-files', ['type' => 'quotation'])</div>
                     <div class="col-12"><button class="btn btn-primary"><i class="bi bi-check2 me-1"></i> Save Assessment &amp; Send for Approval</button></div>
                 </form>
             </div>
@@ -166,12 +147,16 @@ $dead = in_array($r->status, ['rejected', 'cancelled']);
         <div class="card border-warning">
             <div class="card-header bg-warning"><span><i class="bi bi-cash-coin me-1"></i>Step 4 – Budget / Administrative Approval</span></div>
             <div class="card-body">
-                <form method="POST" action="{{ route('requests.approval', $r) }}" class="row g-3">@csrf
+                <form method="POST" action="{{ route('requests.approval', $r) }}" enctype="multipart/form-data" class="row g-3">@csrf
+                    @php $limit = auth()->user()->approvalLimit(); $overLimit = $limit !== null && $r->estimated_cost > $limit; $own = $r->requested_by === auth()->id() && setting('pm.block_self_approval', '1') === '1' && !auth()->user()->isSuperAdmin(); @endphp
+                    @if($overLimit)<div class="col-12"><div class="alert alert-warning mb-0 small">Your approval limit is {{ money($limit) }}. You can send back or reject this request, but a person with a higher limit has to approve it.</div></div>@endif
+                    @if($own)<div class="col-12"><div class="alert alert-warning mb-0 small">You raised this request, so someone else has to approve it.</div></div>@endif
                     <div class="col-md-3"><label class="form-label">Estimated Cost</label><input class="form-control" value="{{ money($r->estimated_cost) }}" disabled></div>
                     <div class="col-md-3"><label class="form-label">Approved Cost</label><input type="number" step="0.01" name="approved_cost" class="form-control" value="{{ $r->estimated_cost }}"></div>
                     <div class="col-md-6"><label class="form-label required">Remarks</label><input name="remarks" class="form-control" required placeholder="Mandatory for every decision"></div>
+                    <div class="col-md-8">@include('partials.step-files', ['type' => 'document'])</div>
                     <div class="col-12 d-flex gap-2 flex-wrap">
-                        <button name="action" value="approved" class="btn btn-success"><i class="bi bi-check-lg me-1"></i> Approve &amp; Generate Work Order</button>
+                        <button name="action" value="approved" class="btn btn-success" @disabled($overLimit || $own)><i class="bi bi-check-lg me-1"></i> Approve &amp; Generate Work Order</button>
                         <button name="action" value="sent_back" class="btn btn-outline-warning"><i class="bi bi-arrow-counterclockwise me-1"></i> Send Back for Clarification</button>
                         <button name="action" value="rejected" class="btn btn-outline-danger"><i class="bi bi-x-lg me-1"></i> Reject</button>
                     </div>
@@ -182,17 +167,26 @@ $dead = in_array($r->status, ['rejected', 'cancelled']);
         @endcan
 
         {{-- Sent back: requester / expert re-submits --}}
-        @if($r->status === 'sent_back' && ($r->requested_by === auth()->id() || auth()->user()->hasAnyPermission(['pm.requests.assess', 'pm.requests.manage'])))
+        @if($r->canBeResubmittedBy(auth()->user()))
         <div class="card border-warning">
             <div class="card-header bg-warning">Sent Back – Clarification Required</div>
             <div class="card-body">
                 <p class="small">{{ $r->approvals->first()?->remarks }}</p>
-                <form method="POST" action="{{ route('requests.resubmit', $r) }}" class="row g-2">@csrf
+                <form method="POST" action="{{ route('requests.resubmit', $r) }}" enctype="multipart/form-data" class="row g-2">@csrf
                     <div class="col-md-9"><input name="remarks" class="form-control" placeholder="Your clarification" required></div>
+                    <div class="col-md-9 order-3">@include('partials.step-files', ['type' => 'quotation'])</div>
                     <div class="col-md-3"><button class="btn btn-warning w-100">Re-submit for Approval</button></div>
                 </form>
             </div>
         </div>
+        @endif
+
+        {{-- Work order was cancelled: make a new one --}}
+        @if($r->status === 'approved')
+        @canany(['pm.workorders.create', 'pm.workorders.assign'])
+        <div class="card border-warning"><div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2"><span>The earlier work order was cancelled. Create a new one, or cancel the request.</span>
+            <form method="POST" action="{{ route('requests.work-order', $r) }}">@csrf<button class="btn btn-primary btn-sm">Create new work order</button></form></div></div>
+        @endcanany
         @endif
 
         {{-- Records --}}
@@ -201,6 +195,7 @@ $dead = in_array($r->status, ['rejected', 'cancelled']);
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#t-assess">Assessments <span class="badge text-bg-light">{{ $r->assessments->count() }}</span></button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#t-appr">Approvals <span class="badge text-bg-light">{{ $r->approvals->count() }}</span></button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#t-wo">Work Orders <span class="badge text-bg-light">{{ $r->workOrders->count() }}</span></button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#t-files">All Files <span class="badge text-bg-light">{{ $files->count() }}</span></button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#t-hist">History</button></li>
         </ul>
         <div class="tab-content">
@@ -258,6 +253,10 @@ $dead = in_array($r->status, ['rejected', 'cancelled']);
                     <tr><td><a href="{{ route('work-orders.show', $w) }}" class="fw-semibold">{{ $w->wo_no }}</a></td><td>{{ status_label($w->source) }}</td><td>{{ $w->technician?->name ?? '-' }}</td><td class="small">{{ show_date($w->planned_start) }} – {{ show_date($w->planned_end) }}</td><td>{!! status_badge($w->status) !!}</td><td class="text-end">{{ money($w->actual_cost) }}</td></tr>
                     @empty<tr><td colspan="6" class="text-muted small">No work order yet. Generated automatically on approval.</td></tr>@endforelse</tbody></table></div></div>
             </div>
+            <div class="tab-pane fade" id="t-files"><div class="card"><div class="table-responsive"><table class="table mb-0">
+                <thead><tr><th>File</th><th>Type</th><th>Step</th><th>Added by</th><th>Date</th><th></th></tr></thead>
+                <tbody>@forelse($files as $file)<tr><td><a href="{{ $file->url }}" target="_blank">{{ $file->file_name }}</a> <span class="text-muted small">{{ $file->human_size }}</span></td><td>{{ \App\Models\Attachment::TYPES[$file->category] ?? status_label($file->category) }}</td><td>{{ \App\Services\RequestTrackingService::STAGES[$file->stage][0] ?? '-' }}</td><td>{{ $file->uploader?->name }}</td><td class="small">{{ show_datetime($file->created_at) }}</td><td><a href="{{ route('attachments.download', $file) }}" class="btn btn-sm btn-light" title="Download"><i class="bi bi-download"></i></a></td></tr>
+                @empty<tr><td colspan="6" class="text-muted small">No files yet.</td></tr>@endforelse</tbody></table></div></div></div>
             <div class="tab-pane fade" id="t-hist"><div class="card"><div class="card-body">@include('partials.history', ['history' => $r->history])</div></div></div>
         </div>
     </div>
@@ -278,25 +277,22 @@ $dead = in_array($r->status, ['rejected', 'cancelled']);
         @if($r->purchaseRequests->isNotEmpty())
         <div class="card"><div class="card-header">Purchase Requisitions</div><ul class="list-group list-group-flush">@foreach($r->purchaseRequests as $pr)<li class="list-group-item d-flex justify-content-between"><a href="{{ route('purchase-requests.show', $pr) }}">{{ $pr->pr_no }} – {{ $pr->spare->name }}</a>{!! status_badge($pr->status) !!}</li>@endforeach</ul></div>
         @endif
-        <div class="card">
-            <div class="card-header">Timeline</div>
-            <div class="card-body" style="max-height:420px;overflow-y:auto">@include('partials.history', ['history' => $r->history->take(8)])</div>
-        </div>
     </div>
 </div>
 
 {{-- Modals --}}
-<div class="modal fade" id="cancelModal"><div class="modal-dialog"><form method="POST" action="{{ route('requests.cancel', $r) }}" class="modal-content">@csrf
+<div class="modal fade" id="cancelModal"><div class="modal-dialog"><form method="POST" action="{{ route('requests.cancel', $r) }}" enctype="multipart/form-data" class="modal-content">@csrf
     <div class="modal-header"><h5 class="modal-title">Cancel Request</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-    <div class="modal-body"><label class="form-label required">Reason</label><textarea name="reason" class="form-control" rows="3" required></textarea></div>
+    <div class="modal-body"><label class="form-label required">Reason</label><textarea name="reason" class="form-control mb-3" rows="3" required></textarea>@include('partials.step-files', ['type' => 'document'])</div>
     <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button><button class="btn btn-danger">Cancel Request</button></div>
 </form></div></div>
 
-<div class="modal fade" id="emergencyModal"><div class="modal-dialog"><form method="POST" action="{{ route('requests.emergency', $r) }}" class="modal-content">@csrf
+<div class="modal fade" id="emergencyModal"><div class="modal-dialog"><form method="POST" action="{{ route('requests.emergency', $r) }}" enctype="multipart/form-data" class="modal-content">@csrf
     <div class="modal-header bg-danger text-white"><h5 class="modal-title"><i class="bi bi-lightning-charge me-1"></i>Emergency Maintenance</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
     <div class="modal-body">
         <p class="small">This bypasses the normal inspection → assessment → approval sequence and generates a work order immediately. Use only when waiting would create a safety risk or major production loss. A retrospective review will be required and all actions are logged.</p>
-        <label class="form-label required">Emergency Reason</label><textarea name="emergency_reason" class="form-control" rows="3" required minlength="10"></textarea>
+        <label class="form-label required">Emergency Reason</label><textarea name="emergency_reason" class="form-control mb-3" rows="3" required minlength="10"></textarea>
+        @include('partials.step-files')
     </div>
     <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button><button class="btn btn-danger">Authorise Emergency Work</button></div>
 </form></div></div>

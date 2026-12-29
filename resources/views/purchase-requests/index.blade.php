@@ -2,7 +2,7 @@
 @section('title', 'Purchase Requisitions')
 @section('page-title', 'Maintenance Purchase Requisitions')
 @section('breadcrumb')<li class="breadcrumb-item active">Purchase Requisitions</li>@endsection
-@section('page-actions')@can('pm.purchase.manage')<a href="{{ route('purchase-requests.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> New Requisition</a>@endcan@endsection
+@section('page-actions')@can('pm.purchase.manage')<a href="{{ route('purchase-requests.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> New Requisition</a>@endcan @endsection
 @section('content')
 <form class="filter-bar row g-2" method="GET">
     <div class="col-md-3"><input name="q" value="{{ request('q') }}" class="form-control" placeholder="PR number"></div>

@@ -3,11 +3,13 @@
 namespace App\Console\Commands;
 
 use App\Models\AmcContract;
+use App\Models\MaintenanceRequest;
 use App\Models\Spare;
 use App\Models\WorkOrder;
 use App\Services\ComplianceService;
 use App\Services\NotificationService;
 use App\Services\PreventiveMaintenanceService;
+use App\Services\RequestTrackingService;
 use App\Services\StockLedgerService;
 use Illuminate\Console\Command;
 
@@ -20,13 +22,18 @@ use Illuminate\Console\Command;
  */
 class RunSchedulers extends Command
 {
-    protected $signature = 'pm:run-schedulers {--only= : pm|workorders|stock|amc|compliance}';
+    protected $signature = 'pm:run-schedulers {--only= : escalation|pm|workorders|stock|amc|compliance}';
     protected $description = 'Generate due PM work orders and send overdue / expiry / low-stock reminders';
 
     public function handle(PreventiveMaintenanceService $pm, ComplianceService $compliance, StockLedgerService $ledger): int
     {
         $only = $this->option('only');
         $week = now()->format('YW');
+
+        // 0. Requests that nobody has acted on in time go to the next level
+        if (!$only || $only === 'escalation') {
+            $this->info('Escalated: ' . $this->escalate() . ' request(s).');
+        }
 
         // 1. Preventive maintenance: due by calendar date or running hours
         if (!$only || $only === 'pm') {
@@ -81,5 +88,28 @@ class RunSchedulers extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /** One alert per request and step. The clock starts again whenever the request moves to a new step. */
+    protected function escalate(): int
+    {
+        $criticalAfter = max(1, (int) setting('pm.escalate_critical_minutes', 30));
+        $otherAfter    = max(1, (int) setting('pm.escalate_other_hours', 24)) * 60;
+
+        $late = MaintenanceRequest::with(['asset', 'requester', 'workOrder.technician'])
+            ->whereIn('status', ['submitted', 'inspection_pending', 'assessment_pending', 'approval_pending', 'sent_back', 'approved', 'work_order_created'])
+            ->where(fn ($q) => $q
+                ->where(fn ($c) => $c->where('priority', 'critical')->where('stage_changed_at', '<=', now()->subMinutes($criticalAfter)))
+                ->orWhere(fn ($c) => $c->where('priority', '!=', 'critical')->where('stage_changed_at', '<=', now()->subMinutes($otherAfter))))
+            ->get();
+
+        foreach ($late as $r) {
+            $waiting = RequestTrackingService::human((int) $r->stage_changed_at->diffInMinutes(now()));
+            NotificationService::notifyPermission('pm.requests.escalation', 'escalation',
+                'ESCALATION: ' . $r->request_no . ' waiting ' . $waiting,
+                $r->asset->name . ' - ' . (MaintenanceRequest::STATUSES[$r->status] ?? $r->status) . '. Pending with: ' . RequestTrackingService::pendingWith($r),
+                route('requests.show', $r), 'danger', 'escalation:' . $r->id . ':' . $r->stage_changed_at->timestamp);
+        }
+        return $late->count();
     }
 }

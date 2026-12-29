@@ -12,9 +12,9 @@ use Illuminate\Support\Facades\DB;
  */
 class MaintenanceRequestService
 {
-    public function create(array $data, ?array $files = null): MaintenanceRequest
+    public function create(array $data, ?array $files = null, ?string $docType = null): MaintenanceRequest
     {
-        return DB::transaction(function () use ($data, $files) {
+        return DB::transaction(function () use ($data, $files, $docType) {
             $asset = Asset::findOrFail($data['asset_id']);
 
             $request = MaintenanceRequest::create(array_merge($data, [
@@ -25,7 +25,7 @@ class MaintenanceRequestService
                 'status'        => 'submitted',
             ]));
 
-            AttachmentService::storeMany($request, $files, 'complaint');
+            AttachmentService::storeMany($request, $files, $docType ?: 'photo', 'raised');
 
             $request->logHistory('created', 'Request submitted', null, 'submitted');
 
@@ -50,12 +50,12 @@ class MaintenanceRequestService
         });
     }
 
-    public function update(MaintenanceRequest $request, array $data, ?array $files = null): MaintenanceRequest
+    public function update(MaintenanceRequest $request, array $data, ?array $files = null, ?string $docType = null): MaintenanceRequest
     {
-        return DB::transaction(function () use ($request, $data, $files) {
+        return DB::transaction(function () use ($request, $data, $files, $docType) {
             $old = $request->only(array_keys($data));
             $request->update($data);
-            AttachmentService::storeMany($request, $files, 'complaint');
+            AttachmentService::storeMany($request, $files, $docType ?: 'photo', 'raised');
 
             $changes = [];
             foreach ($data as $key => $value) {
@@ -78,13 +78,7 @@ class MaintenanceRequestService
             $request->update(['status' => 'approval_pending']);
             $request->logHistory('resubmitted', $remarks, $from, 'approval_pending');
 
-            NotificationService::notifyPermission(
-                'pm.requests.approve',
-                'approval_pending',
-                'Request ' . $request->request_no . ' re-submitted for approval',
-                $remarks,
-                route('requests.show', $request)
-            );
+            NotificationService::notifyApprovers($request, 'Request ' . $request->request_no . ' re-submitted for approval', $remarks);
         });
     }
 
@@ -94,6 +88,7 @@ class MaintenanceRequestService
             $from = $request->status;
             $request->update(['status' => 'cancelled', 'closure_remarks' => $reason, 'closed_at' => now(), 'closed_by' => auth()->id()]);
             $request->logHistory('cancelled', $reason, $from, 'cancelled');
+            $request->asset?->refreshWorkflowStatus('Request ' . $request->request_no . ' cancelled');
         });
     }
 }

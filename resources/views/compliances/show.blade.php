@@ -2,7 +2,7 @@
 @section('title', $compliance->compliance_no)
 @section('page-title'){{ $compliance->inspection_name }} {!! status_badge($compliance->status) !!}@endsection
 @section('breadcrumb')<li class="breadcrumb-item"><a href="{{ route('compliances.index') }}">Compliance</a></li><li class="breadcrumb-item active">{{ $compliance->compliance_no }}</li>@endsection
-@section('page-actions')@can('pm.compliance.manage')<a href="{{ route('compliances.edit', $compliance) }}" class="btn btn-primary btn-sm"><i class="bi bi-pencil me-1"></i> Edit</a>@endcan@endsection
+@section('page-actions')@can('pm.compliance.manage')<a href="{{ route('compliances.edit', $compliance) }}" class="btn btn-primary btn-sm"><i class="bi bi-pencil me-1"></i> Edit</a>@endcan @endsection
 @section('content')
 <div class="row g-3"><div class="col-xl-8">
     <div class="card"><div class="card-body"><dl class="detail-list">

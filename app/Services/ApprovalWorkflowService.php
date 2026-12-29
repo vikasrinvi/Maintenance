@@ -25,22 +25,23 @@ class ApprovalWorkflowService
 
     // ------------------------------------------------------------ Step 2: Inspection
 
-    public function recordInspection(MaintenanceRequest $request, array $data, ?array $files = null): RequestInspection
+    public function recordInspection(MaintenanceRequest $request, array $data, ?array $files = null, ?string $docType = null): RequestInspection
     {
         $this->assertStatus($request, ['submitted', 'inspection_pending']);
 
-        return DB::transaction(function () use ($request, $data, $files) {
+        return DB::transaction(function () use ($request, $data, $files, $docType) {
             $inspection = $request->inspections()->create(array_merge($data, [
                 'inspector_id'    => auth()->id(),
                 'inspection_date' => $data['inspection_date'] ?? now(),
             ]));
-            AttachmentService::storeMany($inspection, $files, 'inspection');
+            AttachmentService::storeMany($inspection, $files, $docType ?: 'photo', 'inspection');
 
             $from = $request->status;
 
             if (($data['recommendation'] ?? 'proceed') === 'reject') {
                 $request->update(['status' => 'rejected', 'closed_at' => now(), 'closed_by' => auth()->id(), 'closure_remarks' => $data['rejection_reason']]);
                 $request->logHistory('rejected', 'Rejected at inspection: ' . $data['rejection_reason'], $from, 'rejected');
+                $request->asset?->refreshWorkflowStatus('Request ' . $request->request_no . ' rejected');
                 NotificationService::notifyUser($request->requested_by, 'request_rejected',
                     'Request ' . $request->request_no . ' rejected at inspection', $data['rejection_reason'], route('requests.show', $request), 'danger');
             } else {
@@ -57,11 +58,11 @@ class ApprovalWorkflowService
 
     // ------------------------------------------------------------ Step 3: Technical assessment
 
-    public function recordAssessment(MaintenanceRequest $request, array $data, array $spares = [], ?array $files = null): TechnicalAssessment
+    public function recordAssessment(MaintenanceRequest $request, array $data, array $spares = [], ?array $files = null, ?string $docType = null): TechnicalAssessment
     {
         $this->assertStatus($request, ['assessment_pending']);
 
-        return DB::transaction(function () use ($request, $data, $spares, $files) {
+        return DB::transaction(function () use ($request, $data, $spares, $files, $docType) {
             $data['total_estimated_cost'] = ($data['estimated_labour_cost'] ?? 0)
                 + ($data['estimated_material_cost'] ?? 0)
                 + ($data['estimated_service_cost'] ?? 0);
@@ -82,15 +83,14 @@ class ApprovalWorkflowService
                     'estimated_cost' => $row['estimated_cost'] ?? 0,
                 ]);
             }
-            AttachmentService::storeMany($assessment, $files, 'assessment');
+            AttachmentService::storeMany($assessment, $files, $docType ?: 'document', 'assessment');
 
             $from = $request->status;
             $request->update(['status' => 'approval_pending', 'estimated_cost' => $data['total_estimated_cost']]);
             $request->logHistory('assessed', 'Technical assessment recorded. Estimated cost ' . money($data['total_estimated_cost']), $from, 'approval_pending');
 
-            NotificationService::notifyPermission('pm.requests.approve', 'approval_pending',
-                'Budget approval pending for ' . $request->request_no,
-                'Estimated cost ' . money($data['total_estimated_cost']), route('requests.show', $request), 'warning');
+            NotificationService::notifyApprovers($request, 'Budget approval pending for ' . $request->request_no,
+                'Estimated cost ' . money($data['total_estimated_cost']));
 
             return $assessment;
         });
@@ -101,6 +101,9 @@ class ApprovalWorkflowService
     public function decide(MaintenanceRequest $request, string $action, string $remarks, ?float $approvedCost = null): Approval
     {
         $this->assertStatus($request, ['approval_pending']);
+        if ($action === 'approved') {
+            $this->assertMayApprove($request, $approvedCost);
+        }
 
         return DB::transaction(function () use ($request, $action, $remarks, $approvedCost) {
             $approval = $request->approvals()->create([
@@ -128,6 +131,7 @@ class ApprovalWorkflowService
                 case 'rejected':
                     $request->update(['status' => 'rejected', 'closed_at' => now(), 'closed_by' => auth()->id(), 'closure_remarks' => $remarks]);
                     $request->logHistory('rejected', $remarks, $from, 'rejected');
+                    $request->asset?->refreshWorkflowStatus('Request ' . $request->request_no . ' rejected');
                     NotificationService::notifyUser($request->requested_by, 'request_rejected',
                         'Request ' . $request->request_no . ' rejected', $remarks, route('requests.show', $request), 'danger');
                     break;
@@ -179,6 +183,9 @@ class ApprovalWorkflowService
     /** Retrospective technical / administrative review of an emergency job. */
     public function emergencyReview(MaintenanceRequest $request, string $remarks): void
     {
+        if (!$request->is_emergency || $request->emergency_reviewed) {
+            throw ValidationException::withMessages(['status' => 'There is no emergency review pending on this request.']);
+        }
         DB::transaction(function () use ($request, $remarks) {
             $request->update(['emergency_reviewed' => true, 'emergency_review_remarks' => $remarks]);
             $request->approvals()->create([
@@ -195,6 +202,21 @@ class ApprovalWorkflowService
     }
 
     // ------------------------------------------------------------ Helper
+
+    /** Approval limit of the role, and nobody approves the budget of their own request. */
+    protected function assertMayApprove(MaintenanceRequest $request, ?float $approvedCost): void
+    {
+        $user = auth()->user();
+        if (setting('pm.block_self_approval', '1') === '1' && $request->requested_by === $user->id && !$user->isSuperAdmin()) {
+            throw ValidationException::withMessages(['action' => 'You raised this request, so someone else has to approve it.']);
+        }
+        // The estimate counts too, so typing a lower approved cost does not get around the limit
+        $amount = max((float) $request->estimated_cost, (float) $approvedCost);
+        if (!$user->canApproveAmount($amount)) {
+            throw ValidationException::withMessages(['action' => 'This request is for ' . money($amount) . '. Your approval limit is '
+                . money($user->approvalLimit()) . ', so a person with a higher limit has to approve it.']);
+        }
+    }
 
     protected function assertStatus(MaintenanceRequest $request, array $allowed): void
     {

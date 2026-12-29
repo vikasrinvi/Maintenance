@@ -151,7 +151,7 @@
             {{-- Capacity --}}
             <div class="tab-pane fade" id="tab-capacity">
                 <div class="card">
-                    <div class="card-header">Production / Capacity Log <a href="{{ route('reports.show', ['report' => 'machine-capacity', 'asset_id' => $asset->id]) }}" class="small">Capacity report</a></div>
+                    <div class="card-header">Production / Capacity Log <a href="{{ route('reports.show', ['report' => 'machine-efficiency', 'asset_id' => $asset->id]) }}" class="small">Efficiency report</a></div>
                     @if(!$asset->rated_capacity)
                     <div class="alert alert-warning m-3 mb-0 small">Set the rated capacity on this asset (Edit) to calculate efficiency.</div>
                     @endif
@@ -160,7 +160,9 @@
                         <form method="POST" action="{{ route('assets.capacity.store', $asset) }}" class="row g-2 align-items-end">@csrf
                             <div class="col-md-2"><label class="form-label small">Date</label><input type="date" name="log_date" value="{{ today()->toDateString() }}" class="form-control form-control-sm" required></div>
                             <div class="col-md-2"><label class="form-label small">Shift</label><select name="shift_id" class="form-select form-select-sm"><option value="">-</option>@foreach($shifts as $s)<option value="{{ $s->id }}">{{ $s->name }}</option>@endforeach</select></div>
-                            <div class="col-md-2"><label class="form-label small">Hours Run</label><input type="number" step="0.1" name="hours_run" class="form-control form-control-sm" required placeholder="5"></div>
+                            <div class="col-md-2"><label class="form-label small">Start</label><input type="time" name="start_time" class="form-control form-control-sm"></div>
+                            <div class="col-md-2"><label class="form-label small">Stop</label><input type="time" name="stop_time" class="form-control form-control-sm"></div>
+                            <div class="col-md-2"><label class="form-label small">or Hours Run</label><input type="number" step="0.01" name="hours_run" class="form-control form-control-sm" placeholder="5"></div>
                             <div class="col-md-2"><label class="form-label small">Output ({{ $asset->capacity_unit ?? 'qty' }})</label><input type="number" step="0.01" name="output_quantity" class="form-control form-control-sm" required placeholder="100"></div>
                             <div class="col-md-3"><label class="form-label small">Operator</label><select name="operator_id" class="form-select form-select-sm"><option value="">-</option>@foreach($users as $u)<option value="{{ $u->id }}">{{ $u->name }}</option>@endforeach</select></div>
                             <div class="col-md-1"><button class="btn btn-sm btn-primary w-100"><i class="bi bi-plus"></i></button></div>

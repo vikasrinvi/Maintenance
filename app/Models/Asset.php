@@ -134,6 +134,24 @@ class Asset extends Model
         return implode(' > ', $names);
     }
 
+    /**
+     * After a request or work order is cancelled / rejected, put the machine back to what the
+     * remaining open jobs say. Only touches statuses that the workflow itself sets.
+     */
+    public function refreshWorkflowStatus(string $reason): void
+    {
+        if (!in_array($this->status, ['breakdown', 'under_maintenance'])) {
+            return;
+        }
+        $openWork = $this->workOrders()->whereNotIn('status', ['closed', 'cancelled'])->where('source', '!=', 'preventive')->exists();
+        $stopped  = $this->requests()->whereNotIn('status', ['closed', 'cancelled', 'rejected'])->where('machine_stopped', true)->exists();
+        $new = $openWork ? 'under_maintenance' : ($stopped ? 'breakdown' : 'active');
+        if ($new !== $this->status) {
+            $this->logHistory('status_changed', $reason, $this->status, $new);
+            $this->update(['status' => $new]);
+        }
+    }
+
     /** Rated capacity per hour, used by the capacity report. */
     public function ratedPerHour(): ?float
     {

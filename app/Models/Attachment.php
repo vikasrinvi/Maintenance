@@ -24,7 +24,46 @@ class Attachment extends Model
 
     public function getUrlAttribute(): string
     {
-        return Storage::disk('public')->url($this->file_path);
+        return route('attachments.view', $this);
+    }
+
+    public const TYPES = [
+        'photo'     => 'Photo',
+        'bill'      => 'Bill / Invoice',
+        'quotation' => 'Quotation',
+        'report'    => 'Report',
+        'document'  => 'Document',
+    ];
+
+    public function storage()
+    {
+        return Storage::disk($this->disk ?: 'public');
+    }
+
+    /** Can be shown inside the browser instead of downloaded. */
+    public function getOpensInBrowserAttribute(): bool
+    {
+        return in_array($this->mime_type, ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf']);
+    }
+
+    public function isVisibleTo(User $user): bool
+    {
+        if ($this->uploaded_by === $user->id) {
+            return true;
+        }
+        $owner = $this->attachable;
+        return match (class_basename($this->attachable_type)) {
+            'MaintenanceRequest'                       => (bool) $owner?->isVisibleTo($user),
+            'RequestInspection', 'TechnicalAssessment' => (bool) $owner?->request?->isVisibleTo($user),
+            'WorkOrder'       => $user->hasPermission('pm.workorders.view') || (bool) $owner?->request?->isVisibleTo($user),
+            'Asset', 'Spare'  => $user->hasPermission('pm.assets.view'),
+            'PmLog'           => $user->hasPermission('pm.pm.view'),
+            'SafetyPermit'    => $user->hasPermission('pm.safety.view'),
+            'DailyLog'        => $user->hasPermission('pm.logs.view'),
+            'AmcContract'     => $user->hasPermission('pm.amc.view'),
+            'Compliance', 'ComplianceRecord', 'Calibration', 'CalibrationRecord' => $user->hasPermission('pm.compliance.view'),
+            default           => $user->isSuperAdmin(),
+        };
     }
 
     public function getIsImageAttribute(): bool

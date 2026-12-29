@@ -2,7 +2,7 @@
 @section('title', 'Maintenance Requests')
 @section('page-title', 'Maintenance Requests / Complaints')
 @section('breadcrumb')<li class="breadcrumb-item active">Requests</li>@endsection
-@section('page-actions')@can('pm.requests.create')<a href="{{ route('requests.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> Raise Request</a>@endcan@endsection
+@section('page-actions')@can('pm.requests.create')<a href="{{ route('requests.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> Raise Request</a>@endcan @endsection
 
 @section('content')
 <form class="filter-bar row g-2 align-items-end" method="GET">
@@ -25,11 +25,11 @@
 <div class="card">
     <div class="table-responsive">
         <table class="table table-hover mb-0">
-            <thead><tr><th>Request</th><th>Date</th><th>Asset</th><th>Type</th><th>Priority</th><th>Problem</th><th>Requested By</th><th>Status</th><th></th></tr></thead>
+            <thead><tr><th>Request</th><th>Date</th><th>Asset</th><th>Type</th><th>Priority</th><th>Problem</th><th>Requested By</th><th>Status</th><th>Pending with</th><th></th></tr></thead>
             <tbody>
             @forelse($requests as $r)
             <tr class="row-{{ $r->priority }}">
-                <td><a href="{{ route('requests.show', $r) }}" class="fw-semibold">{{ $r->request_no }}</a>@if($r->is_emergency) <span class="badge text-bg-danger">EMERGENCY</span>@endif</td>
+                <td><a href="{{ route('requests.show', $r) }}" class="fw-semibold text-nowrap">{{ $r->request_no }}</a>@if($r->is_emergency) <span class="badge text-bg-danger">EMERGENCY</span>@endif</td>
                 <td class="text-nowrap small">{{ show_datetime($r->request_date) }}</td>
                 <td>{{ $r->asset->name }}<div class="text-muted small">{{ $r->asset->asset_code }} · {{ $r->department?->name }}</div></td>
                 <td class="small">{{ \App\Models\MaintenanceRequest::TYPES[$r->request_type] ?? $r->request_type }}</td>
@@ -37,10 +37,11 @@
                 <td class="small">{{ \Illuminate\Support\Str::limit($r->problem_description, 70) }} @if($r->machine_stopped)<span class="badge text-bg-danger ms-1" title="Machine stopped"><i class="bi bi-stop-circle"></i></span>@endif</td>
                 <td class="small">{{ $r->requester->name }}</td>
                 <td>{!! status_badge($r->status, \App\Models\MaintenanceRequest::STATUSES[$r->status] ?? null) !!}</td>
+                <td class="small">@if($r->isOpen()){{ \App\Services\RequestTrackingService::pendingWith($r) }}<div class="text-muted">{{ \App\Services\RequestTrackingService::human((int) $r->stage_changed_at?->diffInMinutes(now(), true)) }} waiting</div>@else <span class="text-muted">-</span>@endif</td>
                 <td><a href="{{ route('requests.show', $r) }}" class="btn btn-sm btn-light"><i class="bi bi-eye"></i></a></td>
             </tr>
             @empty
-            <tr><td colspan="9">@include('partials.empty', ['message' => 'No maintenance requests found.'])</td></tr>
+            <tr><td colspan="10">@include('partials.empty', ['message' => 'No maintenance requests found.'])</td></tr>
             @endforelse
             </tbody>
         </table>

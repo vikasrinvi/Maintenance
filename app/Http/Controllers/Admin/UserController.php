@@ -30,8 +30,9 @@ class UserController extends Controller
     public function store(Request $request)
     {
         $data = $this->validated($request);
+        $this->protectSuperAdmin($request);
         $user = User::create($data);
-        $user->roles()->sync($request->input('roles', []));
+        $this->syncRoles($user, $request->input('roles', []));
         $user->teams()->sync($request->input('teams', []));
         flash_toast('success', 'User created.');
         return redirect()->route('admin.users.index');
@@ -46,11 +47,12 @@ class UserController extends Controller
     public function update(Request $request, User $user)
     {
         $data = $this->validated($request, $user);
+        $this->protectSuperAdmin($request, $user);
         if (empty($data['password'])) {
             unset($data['password']);
         }
         $user->update($data);
-        $user->roles()->sync($request->input('roles', []));
+        $this->syncRoles($user, $request->input('roles', []));
         $user->teams()->sync($request->input('teams', []));
         flash_toast('success', 'User updated.');
         return redirect()->route('admin.users.index');
@@ -58,6 +60,7 @@ class UserController extends Controller
 
     public function toggle(User $user)
     {
+        $this->protectSuperAdmin(request(), $user);
         if ($user->id === auth()->id()) {
             flash_toast('error', 'You cannot deactivate yourself.');
             return back();
@@ -69,6 +72,7 @@ class UserController extends Controller
 
     public function destroy(User $user)
     {
+        $this->protectSuperAdmin(request(), $user);
         if ($user->id === auth()->id()) {
             flash_toast('error', 'You cannot delete yourself.');
             return back();
@@ -79,13 +83,34 @@ class UserController extends Controller
         return back();
     }
 
+    /** Only a Super Admin may create, change or switch off a Super Admin. */
+    protected function protectSuperAdmin(Request $request, ?User $target = null): void
+    {
+        if ($request->user()->isSuperAdmin()) {
+            return;
+        }
+        $superId = Role::where('slug', 'super-admin')->value('id');
+        abort_if($target?->isSuperAdmin() || in_array($superId, array_map('intval', (array) $request->input('roles', []))), 403,
+            'Only a Super Admin can manage Super Admin accounts.');
+    }
+
+    protected function syncRoles(User $user, array $roles): void
+    {
+        $before = $user->roles()->pluck('name')->sort()->join(', ');
+        $user->roles()->sync($roles);
+        $after = $user->roles()->pluck('name')->sort()->join(', ');
+        if ($before !== $after) {
+            $user->logHistory('roles_changed', $user->name . ': roles changed', null, null, ['roles' => ['old' => $before ?: '-', 'new' => $after]]);
+        }
+    }
+
     protected function validated(Request $request, ?User $user = null): array
     {
         $data = $request->validate([
             'employee_code' => ['nullable', 'string', 'max:50', Rule::unique('users')->ignore($user?->id)],
             'name'          => 'required|string|max:100',
             'email'         => ['required', 'email', Rule::unique('users')->ignore($user?->id)],
-            'password'      => [$user ? 'nullable' : 'required', 'string', 'min:6'],
+            'password'      => [$user ? 'nullable' : 'required', 'string', 'min:8'],
             'department_id' => 'nullable|exists:pm_departments,id',
             'designation'   => 'nullable|string|max:100',
             'phone'         => 'nullable|string|max:30',

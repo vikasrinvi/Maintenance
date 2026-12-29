@@ -17,3 +17,9 @@ Schedule::command('pm:run-schedulers')->dailyAt('06:00')->withoutOverlapping();
 
 // Running-hour based PM can become due at any time of day, so check more often.
 Schedule::command('pm:run-schedulers --only=pm')->everyFourHours()->withoutOverlapping();
+
+// Requests waiting too long (critical ones after 30 minutes by default)
+Schedule::command('pm:run-schedulers --only=escalation')->everyFiveMinutes()->withoutOverlapping();
+
+// Sends the queued alert emails, so no separate queue worker is needed on the server
+Schedule::command('queue:work --stop-when-empty --max-time=50 --tries=3')->everyMinute()->withoutOverlapping(5);

@@ -7,7 +7,8 @@
     @csrf @if($role->exists) @method('PUT') @endif
     <div class="card"><div class="card-body row g-3">
         <div class="col-md-4"><label class="form-label required">Role Name</label><input name="name" class="form-control" value="{{ old('name', $role->name) }}" required></div>
-        <div class="col-md-8"><label class="form-label">Description</label><input name="description" class="form-control" value="{{ old('description', $role->description) }}"></div>
+        <div class="col-md-5"><label class="form-label">Description</label><input name="description" class="form-control" value="{{ old('description', $role->description) }}"></div>
+        <div class="col-md-3"><label class="form-label" for="aLimit">Approval limit ({{ setting('pm.currency_symbol', '₹') }})</label><input type="number" step="0.01" min="0" name="approval_limit" id="aLimit" class="form-control" value="{{ old('approval_limit', $role->approval_limit) }}"><div class="form-text">Only for roles that approve budgets. Empty = no limit.</div></div>
     </div></div>
     @if($role->slug === 'super-admin')<div class="alert alert-warning">Super Admin always has every permission.</div>@endif
     <div class="card"><div class="card-header"><span>Permissions</span><span><button type="button" class="btn btn-sm btn-light" onclick="document.querySelectorAll('.perm').forEach(c=>c.checked=true)">Select all</button> <button type="button" class="btn btn-sm btn-light" onclick="document.querySelectorAll('.perm').forEach(c=>c.checked=false)">Clear</button></span></div>

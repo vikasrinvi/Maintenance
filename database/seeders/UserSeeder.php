@@ -9,12 +9,18 @@ use App\Models\User;
 use Illuminate\Database\Seeder;
 
 /**
- * One demo user per role. Password for all: "password"
+ * One demo user per role. Password for all: "password".
+ * With SEED_DEMO_DATA=false only one Super Admin is created (ADMIN_EMAIL / ADMIN_PASSWORD in .env).
  */
 class UserSeeder extends Seeder
 {
     public function run(): void
     {
+        if (!config('app.seed_demo_data')) {
+            $this->firstAdmin();
+            return;
+        }
+
         $dept = fn (string $code) => Department::where('code', $code)->value('id');
 
         $users = [
@@ -32,6 +38,7 @@ class UserSeeder extends Seeder
             ['EMP-011', 'Chitra Compliance', 'compliance@plant.com',  'compliance-officer',     'QA',    'Compliance Officer'],
             ['EMP-012', 'Mahesh Manager',    'manager@plant.com',     'maintenance-manager',    'MECH',  'Maintenance Manager'],
             ['EMP-013', 'Meera Management',  'management@plant.com',  'management',             'ADMIN', 'Director'],
+            ['EMP-015', 'Harish Head',       'depthead@plant.com',    'department-head',        'PROD',  'Production Head'],
             ['EMP-014', 'Elan Electrician',  'electrician@plant.com', 'technician',             'ELEC',  'Electrician'],
         ];
 
@@ -53,5 +60,17 @@ class UserSeeder extends Seeder
         $mech?->update(['lead_user_id' => User::where('email', 'supervisor@plant.com')->value('id')]);
         $mech?->members()->syncWithoutDetaching(User::whereIn('email', ['technician@plant.com', 'supervisor@plant.com'])->pluck('id'));
         $elec?->members()->syncWithoutDetaching(User::whereIn('email', ['electrician@plant.com'])->pluck('id'));
+    }
+
+    /** Real installation (SEED_DEMO_DATA=false): one Super Admin, no demo accounts with a known password. */
+    protected function firstAdmin(): void
+    {
+        if (User::whereHas('roles', fn ($q) => $q->where('slug', 'super-admin'))->exists()) {
+            return;
+        }
+        $password = config('app.admin_password') ?: \Illuminate\Support\Str::password(14, symbols: false);
+        $user = User::create(['name' => 'Administrator', 'email' => config('app.admin_email'), 'password' => $password]);
+        $user->roles()->sync([Role::where('slug', 'super-admin')->value('id')]);
+        $this->command?->warn('Admin login: ' . $user->email . (config('app.admin_password') ? '' : '  password: ' . $password . '  (change it after the first login)'));
     }
 }

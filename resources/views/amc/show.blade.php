@@ -2,7 +2,7 @@
 @section('title', $amc->amc_no)
 @section('page-title'){{ $amc->amc_no }} – {{ $amc->name }} {!! status_badge($amc->status) !!} @if($amc->status === 'active' && $amc->daysToExpiry() <= (int) setting('pm.amc_expiry_alert_days', 30))<span class="badge text-bg-warning">Expires in {{ $amc->daysToExpiry() }} days</span>@endif @endsection
 @section('breadcrumb')<li class="breadcrumb-item"><a href="{{ route('amc.index') }}">AMC</a></li><li class="breadcrumb-item active">{{ $amc->amc_no }}</li>@endsection
-@section('page-actions')@can('pm.amc.manage')<a href="{{ route('amc.edit', $amc) }}" class="btn btn-primary btn-sm"><i class="bi bi-pencil me-1"></i> Edit</a>@endcan@endsection
+@section('page-actions')@can('pm.amc.manage')<a href="{{ route('amc.edit', $amc) }}" class="btn btn-primary btn-sm"><i class="bi bi-pencil me-1"></i> Edit</a>@endcan @endsection
 @section('content')
 <div class="row g-3"><div class="col-xl-8">
     <div class="card"><div class="card-body"><dl class="detail-list">

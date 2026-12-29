@@ -2,7 +2,7 @@
 @section('title', 'Calibration')
 @section('page-title', 'Instrument Calibration Register')
 @section('breadcrumb')<li class="breadcrumb-item active">Calibration</li>@endsection
-@section('page-actions')@can('pm.compliance.manage')<a href="{{ route('calibrations.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> Register Instrument</a>@endcan@endsection
+@section('page-actions')@can('pm.compliance.manage')<a href="{{ route('calibrations.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> Register Instrument</a>@endcan @endsection
 @section('content')
 <form class="filter-bar row g-2" method="GET">
     <div class="col-md-3"><input name="q" value="{{ request('q') }}" class="form-control" placeholder="Instrument / code / serial"></div>

@@ -2,7 +2,7 @@
 @section('title', 'Stock Ledger')
 @section('page-title', 'Stock Ledger')
 @section('breadcrumb')<li class="breadcrumb-item"><a href="{{ route('spares.index') }}">Spares</a></li><li class="breadcrumb-item active">Ledger</li>@endsection
-@section('page-actions')@can('pm.stock.issue')<a href="{{ route('stock.issue') }}" class="btn btn-primary btn-sm"><i class="bi bi-arrow-left-right me-1"></i> Issue / Return</a>@endcan @can('pm.reports.view')<a href="{{ route('reports.show', ['report' => 'stock-ledger', 'export' => 'csv']) }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-download me-1"></i> Export CSV</a>@endcan@endsection
+@section('page-actions')@can('pm.stock.issue')<a href="{{ route('stock.issue') }}" class="btn btn-primary btn-sm"><i class="bi bi-arrow-left-right me-1"></i> Issue / Return</a>@endcan @can('pm.reports.view')<a href="{{ route('reports.show', ['report' => 'stock-ledger', 'export' => 'csv']) }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-download me-1"></i> Export CSV</a>@endcan @endsection
 @section('content')
 <form class="filter-bar row g-2" method="GET">
     <div class="col-md-3"><select name="spare_id" class="form-select" data-autosubmit><option value="">All spares</option>@foreach($spares as $s)<option value="{{ $s->id }}" @selected(request('spare_id') == $s->id)>{{ $s->code }} - {{ $s->name }}</option>@endforeach</select></div>

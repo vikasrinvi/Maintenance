@@ -16,11 +16,11 @@ class CapacityLog extends Model
 {
     protected $table = 'pm_capacity_logs';
     protected $guarded = ['id'];
-    protected $casts = ['log_date' => 'date'];
+    protected $casts = ['log_date' => 'date', 'started_at' => 'datetime', 'stopped_at' => 'datetime'];
 
     public function asset(): BelongsTo
     {
-        return $this->belongsTo(Asset::class);
+        return $this->belongsTo(Asset::class)->withTrashed();
     }
 
     public function shift(): BelongsTo
@@ -33,9 +33,18 @@ class CapacityLog extends Model
         return $this->belongsTo(User::class, 'operator_id');
     }
 
+    /** Rating on the day of the run; falls back to the machine when the run has none. */
+    public function ratedPerHour(): ?float
+    {
+        if ($this->rated_capacity > 0 && $this->capacity_hours > 0) {
+            return $this->rated_capacity / $this->capacity_hours;
+        }
+        return $this->asset?->ratedPerHour();
+    }
+
     public function expectedOutput(): ?float
     {
-        $perHour = $this->asset?->ratedPerHour();
+        $perHour = $this->ratedPerHour();
         return $perHour === null ? null : round($perHour * $this->hours_run, 2);
     }
 

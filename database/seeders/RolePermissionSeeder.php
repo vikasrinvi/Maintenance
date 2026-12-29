@@ -8,7 +8,8 @@ use Illuminate\Database\Seeder;
 
 /**
  * Creates every permission and the standard roles with their permission sets.
- * Safe to re-run: uses updateOrCreate / sync.
+ * Safe to re-run on a live system: a role that already exists keeps the permissions the
+ * administrator gave it, and only receives permissions that are new in this version.
  *
  * Add a new permission here, run `php artisan db:seed --class=RolePermissionSeeder`
  * and it becomes available in Settings > Roles.
@@ -20,7 +21,8 @@ class RolePermissionSeeder extends Seeder
     {
         return [
             'dashboard' => [
-                'pm.dashboard.view' => 'View dashboard',
+                'pm.dashboard.view'      => 'View dashboard',
+                'pm.dashboard.analytics' => 'View analytics on the dashboard (cost, efficiency, downtime)',
             ],
             'assets' => [
                 'pm.assets.view'     => 'View assets',
@@ -30,13 +32,20 @@ class RolePermissionSeeder extends Seeder
                 'pm.assets.readings' => 'Record running hours / capacity logs',
             ],
             'requests' => [
-                'pm.requests.view'      => 'View maintenance requests',
+                'pm.requests.view'      => 'View own maintenance requests',
+                'pm.requests.view_department' => 'View requests of own department',
+                'pm.requests.view_all'  => 'View requests of all departments',
                 'pm.requests.create'    => 'Raise maintenance requests',
                 'pm.requests.manage'    => 'Edit / cancel any request',
                 'pm.requests.inspect'   => 'Record inspection',
                 'pm.requests.assess'    => 'Record technical assessment',
                 'pm.requests.approve'   => 'Approve / reject / send back (budget)',
+                'pm.requests.escalation' => 'Receive escalation when a request is not attended in time',
                 'pm.requests.emergency' => 'Authorise emergency maintenance',
+            ],
+            'production' => [
+                'pm.production.view'   => 'View machine running log & efficiency',
+                'pm.production.manage' => 'Record / correct machine running log',
             ],
             'workorders' => [
                 'pm.workorders.view'    => 'View work orders',
@@ -87,6 +96,7 @@ class RolePermissionSeeder extends Seeder
                 'pm.users.manage'    => 'Manage users',
                 'pm.roles.manage'    => 'Manage roles & permissions',
                 'pm.settings.manage' => 'Manage masters & settings',
+                'pm.import.manage'   => 'Import machines, spares and running logs from Excel',
                 'pm.audit.view'      => 'View audit trail',
             ],
         ];
@@ -95,7 +105,7 @@ class RolePermissionSeeder extends Seeder
     /** role slug => [name, description, permissions] ('*' = everything) */
     public static function roles(): array
     {
-        $view = ['pm.dashboard.view', 'pm.assets.view', 'pm.requests.view', 'pm.workorders.view', 'pm.pm.view',
+        $view = ['pm.dashboard.view', 'pm.dashboard.analytics', 'pm.requests.view_all', 'pm.production.view', 'pm.assets.view', 'pm.requests.view', 'pm.workorders.view', 'pm.pm.view',
                  'pm.safety.view', 'pm.stock.view', 'pm.purchase.view', 'pm.logs.view', 'pm.handover.view',
                  'pm.amc.view', 'pm.compliance.view'];
 
@@ -103,6 +113,8 @@ class RolePermissionSeeder extends Seeder
             'super-admin' => ['Super Admin', 'Full access to everything', ['*']],
             'employee' => ['Employee / Requester', 'Raise and view own requests',
                 ['pm.dashboard.view', 'pm.assets.view', 'pm.requests.view', 'pm.requests.create']],
+            'department-head' => ['Department Head', 'Requests, running time and efficiency of own department',
+                ['pm.dashboard.view', 'pm.dashboard.analytics', 'pm.assets.view', 'pm.requests.view', 'pm.requests.view_department', 'pm.requests.create', 'pm.production.view', 'pm.production.manage']],
             'maintenance-inspector' => ['Maintenance Inspector', 'Inspect maintenance requests',
                 ['pm.dashboard.view', 'pm.assets.view', 'pm.requests.view', 'pm.requests.create', 'pm.requests.inspect', 'pm.workorders.view']],
             'technical-expert' => ['Technical Expert', 'Technical assessment of requests',
@@ -110,19 +122,19 @@ class RolePermissionSeeder extends Seeder
             'maintenance-supervisor' => ['Maintenance Supervisor', 'Assign and manage work orders',
                 array_merge($view, ['pm.assets.create', 'pm.assets.edit', 'pm.assets.readings', 'pm.requests.create', 'pm.requests.manage',
                     'pm.workorders.create', 'pm.workorders.assign', 'pm.workorders.execute', 'pm.workorders.verify', 'pm.workorders.cancel',
-                    'pm.pm.manage', 'pm.pm.execute', 'pm.safety.manage', 'pm.handover.manage', 'pm.purchase.manage', 'pm.reports.view'])],
+                    'pm.requests.escalation', 'pm.production.manage', 'pm.pm.manage', 'pm.pm.execute', 'pm.safety.manage', 'pm.handover.manage', 'pm.purchase.manage', 'pm.reports.view'])],
             'technician' => ['Technician', 'Execute assigned maintenance',
                 ['pm.dashboard.view', 'pm.assets.view', 'pm.assets.readings', 'pm.requests.view', 'pm.requests.create', 'pm.workorders.view',
                  'pm.workorders.execute', 'pm.pm.view', 'pm.pm.execute', 'pm.safety.view', 'pm.safety.manage', 'pm.stock.view', 'pm.handover.view', 'pm.handover.manage']],
             'budget-approver' => ['Budget / Admin Approver', 'Approve or reject expenditure',
-                ['pm.dashboard.view', 'pm.assets.view', 'pm.requests.view', 'pm.requests.approve', 'pm.requests.emergency', 'pm.workorders.view', 'pm.purchase.view', 'pm.purchase.manage', 'pm.reports.view']],
+                ['pm.dashboard.view', 'pm.dashboard.analytics', 'pm.production.view', 'pm.assets.view', 'pm.requests.view', 'pm.requests.approve', 'pm.requests.emergency', 'pm.workorders.view', 'pm.purchase.view', 'pm.purchase.manage', 'pm.reports.view']],
             'safety-officer' => ['Safety Officer', 'PTW and LOTO control',
                 ['pm.dashboard.view', 'pm.assets.view', 'pm.workorders.view', 'pm.safety.view', 'pm.safety.manage', 'pm.safety.approve']],
             'store-manager' => ['Store Manager', 'Spare stock and material issue',
                 ['pm.dashboard.view', 'pm.assets.view', 'pm.workorders.view', 'pm.stock.view', 'pm.stock.manage', 'pm.stock.receive', 'pm.stock.issue',
                  'pm.stock.adjust', 'pm.purchase.view', 'pm.purchase.manage', 'pm.vendors.manage', 'pm.reports.view']],
             'plant-operator' => ['Plant Operator', 'Daily plant logs',
-                ['pm.dashboard.view', 'pm.assets.view', 'pm.assets.readings', 'pm.requests.view', 'pm.requests.create', 'pm.logs.view', 'pm.logs.manage', 'pm.handover.view', 'pm.handover.manage']],
+                ['pm.dashboard.view', 'pm.assets.view', 'pm.assets.readings', 'pm.requests.view', 'pm.requests.create', 'pm.production.view', 'pm.production.manage', 'pm.logs.view', 'pm.logs.manage', 'pm.handover.view', 'pm.handover.manage']],
             'compliance-officer' => ['Compliance Officer', 'Statutory and calibration records',
                 ['pm.dashboard.view', 'pm.assets.view', 'pm.compliance.view', 'pm.compliance.manage', 'pm.amc.view', 'pm.reports.view']],
             'maintenance-manager' => ['Maintenance Manager', 'Overall maintenance supervision',
@@ -130,16 +142,20 @@ class RolePermissionSeeder extends Seeder
             'management' => ['Management', 'Dashboard and reports',
                 array_merge($view, ['pm.reports.view'])],
             'system-administrator' => ['System Administrator', 'Configuration and access control',
-                ['pm.dashboard.view', 'pm.users.manage', 'pm.roles.manage', 'pm.settings.manage', 'pm.audit.view', 'pm.vendors.manage']],
+                ['pm.dashboard.view', 'pm.users.manage', 'pm.roles.manage', 'pm.settings.manage', 'pm.audit.view', 'pm.import.manage', 'pm.vendors.manage']],
         ];
     }
 
     public function run(): void
     {
         $all = [];
+        $new = [];
         foreach (self::permissions() as $module => $perms) {
             foreach ($perms as $name => $label) {
-                Permission::updateOrCreate(['name' => $name], ['module' => $module, 'label' => $label]);
+                $permission = Permission::updateOrCreate(['name' => $name], ['module' => $module, 'label' => $label]);
+                if ($permission->wasRecentlyCreated) {
+                    $new[] = $name;
+                }
                 $all[] = $name;
             }
         }
@@ -147,7 +163,7 @@ class RolePermissionSeeder extends Seeder
         $adminPerms = array_keys(self::permissions()['admin']);
 
         foreach (self::roles() as $slug => [$name, $description, $perms]) {
-            $role = Role::updateOrCreate(['slug' => $slug], [
+            $role = Role::firstOrCreate(['slug' => $slug], [
                 'name'        => $name,
                 'description' => $description,
                 'is_system'   => true,
@@ -161,8 +177,11 @@ class RolePermissionSeeder extends Seeder
                 $names = $perms;
             }
 
-            $ids = Permission::whereIn('name', $names)->pluck('id');
-            $role->permissions()->sync($ids);
+            if ($role->wasRecentlyCreated) {
+                $role->permissions()->sync(Permission::whereIn('name', $names)->pluck('id'));
+            } else {
+                $role->permissions()->syncWithoutDetaching(Permission::whereIn('name', array_intersect($names, $new))->pluck('id'));
+            }
         }
     }
 }

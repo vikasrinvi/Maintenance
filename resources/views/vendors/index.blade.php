@@ -2,7 +2,7 @@
 @section('title', 'Vendors')
 @section('page-title', 'Maintenance Vendors')
 @section('breadcrumb')<li class="breadcrumb-item active">Vendors</li>@endsection
-@section('page-actions')@can('pm.vendors.manage')<a href="{{ route('vendors.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> New Vendor</a>@endcan@endsection
+@section('page-actions')@can('pm.vendors.manage')<a href="{{ route('vendors.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> New Vendor</a>@endcan @endsection
 @section('content')
 <form class="filter-bar row g-2" method="GET"><div class="col-md-4"><input name="q" value="{{ request('q') }}" class="form-control" placeholder="Name / code"></div><div class="col-md-2"><button class="btn btn-primary"><i class="bi bi-search"></i></button></div></form>
 <div class="card"><div class="table-responsive"><table class="table table-hover mb-0">

@@ -2,7 +2,7 @@
 @section('title', 'Work Orders')
 @section('page-title', 'Work Orders')
 @section('breadcrumb')<li class="breadcrumb-item active">Work Orders</li>@endsection
-@section('page-actions')@can('pm.workorders.create')<a href="{{ route('work-orders.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> Manual Work Order</a>@endcan@endsection
+@section('page-actions')@can('pm.workorders.create')<a href="{{ route('work-orders.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> Manual Work Order</a>@endcan @endsection
 
 @section('content')
 <form class="filter-bar row g-2 align-items-end" method="GET">

@@ -34,15 +34,16 @@
             <div class="form-check mb-3">
                 <input type="checkbox" name="remember" class="form-check-input" id="remember">
                 <label for="remember" class="form-check-label">Remember me</label>
+                <a href="{{ route('password.request') }}" class="float-end small">Forgot password?</a>
             </div>
             <button class="btn btn-primary w-100 py-2"><i class="bi bi-box-arrow-in-right me-1"></i> Sign In</button>
         </form>
 
-        @if(config('app.env') === 'local')
+        @if(config('app.env') === 'local' && config('app.seed_demo_data'))
         <div class="demo-logins mt-4">
             <div class="text-muted small mb-2">Demo accounts (password: <code>password</code>)</div>
             <div class="d-flex flex-wrap gap-1">
-                @foreach(['admin', 'employee', 'inspector', 'expert', 'approver', 'supervisor', 'technician', 'safety', 'store', 'operator', 'compliance', 'manager', 'management'] as $demo)
+                @foreach(['admin', 'employee', 'depthead', 'inspector', 'expert', 'approver', 'supervisor', 'technician', 'safety', 'store', 'operator', 'compliance', 'manager', 'management'] as $demo)
                 <button type="button" class="btn btn-outline-secondary btn-sm demo-login" data-email="{{ $demo }}@plant.com">{{ $demo }}</button>
                 @endforeach
             </div>

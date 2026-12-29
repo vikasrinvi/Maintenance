@@ -31,6 +31,7 @@
         @endcan
         @can('pm.pm.view')
         <a href="{{ route('pm.plans.index') }}" class="nav-link {{ is_active_route('pm.plans.*') }}"><i class="bi bi-calendar-check"></i> PM Plans</a>
+        <a href="{{ route('pm.calendar') }}" class="nav-link {{ is_active_route('pm.calendar') }}"><i class="bi bi-calendar3"></i> PM Calendar</a>
         <a href="{{ route('pm.schedules.index') }}" class="nav-link {{ is_active_route(['pm.schedules.*', 'pm.logs.*']) }}"><i class="bi bi-calendar-event"></i> PM Schedules &amp; Logs</a>
         <a href="{{ route('pm.checklists.index') }}" class="nav-link {{ is_active_route('pm.checklists.*') }}"><i class="bi bi-list-check"></i> Checklists</a>
         @endcan
@@ -50,9 +51,12 @@
         <a href="{{ route('purchase-requests.index') }}" class="nav-link {{ is_active_route('purchase-requests.*') }}"><i class="bi bi-cart-plus"></i> Purchase Requisitions</a>
         @endcan
 
-        @canany(['pm.logs.view', 'pm.handover.view'])
+        @canany(['pm.production.view', 'pm.logs.view', 'pm.handover.view'])
         <div class="nav-section">Operations</div>
         @endcanany
+        @can('pm.production.view')
+        <a href="{{ route('production.index') }}" class="nav-link {{ is_active_route('production.*') }}"><i class="bi bi-stopwatch"></i> Machine Running Log</a>
+        @endcan
         @can('pm.logs.view')
         <a href="{{ route('daily-logs.index') }}" class="nav-link {{ is_active_route('daily-logs.*') }}"><i class="bi bi-journal-bookmark"></i> Daily Plant Logs</a>
         @endcan
@@ -77,7 +81,7 @@
         <a href="{{ route('reports.index') }}" class="nav-link {{ is_active_route('reports.*') }}"><i class="bi bi-bar-chart-line"></i> Reports</a>
         @endcan
 
-        @canany(['pm.users.manage', 'pm.roles.manage', 'pm.settings.manage', 'pm.audit.view'])
+        @canany(['pm.users.manage', 'pm.roles.manage', 'pm.settings.manage', 'pm.audit.view', 'pm.import.manage'])
         <div class="nav-section">Administration</div>
         @endcanany
         @can('pm.users.manage')
@@ -89,6 +93,9 @@
         @can('pm.settings.manage')
         <a href="{{ route('admin.departments.index') }}" class="nav-link {{ is_active_route(['admin.plants.*', 'admin.departments.*', 'admin.categories.*', 'admin.shifts.*', 'admin.teams.*', 'admin.log-types.*']) }}"><i class="bi bi-database"></i> Masters</a>
         <a href="{{ route('admin.settings.edit') }}" class="nav-link {{ is_active_route('admin.settings.*') }}"><i class="bi bi-sliders"></i> Settings</a>
+        @endcan
+        @can('pm.import.manage')
+        <a href="{{ route('admin.import.index') }}" class="nav-link {{ is_active_route('admin.import.*') }}"><i class="bi bi-file-earmark-excel"></i> Excel Import</a>
         @endcan
         @can('pm.audit.view')
         <a href="{{ route('admin.audit.index') }}" class="nav-link {{ is_active_route('admin.audit.*') }}"><i class="bi bi-clock-history"></i> Audit Trail</a>

@@ -2,7 +2,7 @@
 @section('title', 'Shift Handover')
 @section('page-title', 'Shift Handover')
 @section('breadcrumb')<li class="breadcrumb-item active">Shift Handover</li>@endsection
-@section('page-actions')@can('pm.handover.manage')<a href="{{ route('handovers.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> New Handover</a>@endcan@endsection
+@section('page-actions')@can('pm.handover.manage')<a href="{{ route('handovers.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> New Handover</a>@endcan @endsection
 @section('content')
 <form class="filter-bar row g-2" method="GET">
     <div class="col-md-2"><select name="status" class="form-select" data-autosubmit><option value="">All</option><option value="pending" @selected(request('status') == 'pending')>Pending</option><option value="acknowledged" @selected(request('status') == 'acknowledged')>Acknowledged</option></select></div>

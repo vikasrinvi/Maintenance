@@ -28,6 +28,11 @@ class MasterDataSeeder extends Seeder
             ['pm.pm_lookahead_days', '3', 'Days ahead to generate PM work orders', 'alerts'],
             ['pm.amc_expiry_alert_days', '30', 'Days before AMC expiry to alert', 'alerts'],
             ['pm.critical_response_hours', '2', 'Expected response for critical requests (hours)', 'alerts'],
+            ['pm.efficiency_target', '85', 'Machine efficiency target (%)', 'general'],
+            ['pm.block_self_approval', '1', 'Block approving your own request (1 = yes, 0 = no)', 'general'],
+            ['pm.email_alerts', '0', 'Send alerts by email too (1 = yes, 0 = no). Set up mail in .env first', 'alerts'],
+            ['pm.escalate_critical_minutes', '30', 'Escalate a critical request after (minutes) without action', 'alerts'],
+            ['pm.escalate_other_hours', '24', 'Escalate other requests after (hours) without action', 'alerts'],
             ['pm.labour_rate', '250', 'Default labour rate per hour', 'general'],
         ];
         foreach ($settings as [$key, $value, $label, $group]) {

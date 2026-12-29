@@ -17,7 +17,9 @@ use App\Models\Spare;
 use App\Models\StockTransaction;
 use App\Models\Vendor;
 use App\Models\WorkOrder;
+use App\Services\EfficiencyService;
 use App\Services\ReportExportService;
+use App\Services\RequestTrackingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -31,9 +33,13 @@ class ReportController extends Controller
 {
     /** key => [title, group, description] */
     public const REPORTS = [
-        'machine-capacity'          => ['Machine Capacity & Efficiency', 'Production', 'Rated vs actual output per machine run (e.g. 200 kg / 8 h rated, ran 5 h, made 100 kg = 80%)'],
+        'machine-efficiency'        => ['Machine Efficiency', 'Production', 'Running time, output against rated capacity, downtime and availability per machine, by day / week / month / shift'],
+        'department-efficiency'     => ['Department-wise Running Time & Efficiency', 'Production', 'Running hours, efficiency and downtime per department, by day / week / month / shift'],
+        'running-time'              => ['Machine Running Time Register', 'Production', 'Start and stop time of every machine run'],
+        'machine-capacity'          => ['Machine Capacity & Efficiency (each run)', 'Production', 'Rated vs actual output per machine run (e.g. 200 kg / 8 h rated, ran 5 h, made 100 kg = 80%)'],
         'request-register'          => ['Maintenance Request Register', 'Maintenance', 'All requests with status and cost'],
         'breakdown-register'        => ['Breakdown Register', 'Maintenance', 'Breakdown type requests only'],
+        'request-turnaround'        => ['Request Turnaround Time', 'Maintenance', 'How long each request spent at every step, from raising to closing'],
         'work-order-register'       => ['Work Order Register', 'Maintenance', 'All work orders'],
         'pending-requests'          => ['Pending Maintenance Requests', 'Maintenance', 'Requests not yet closed'],
         'maintenance-history'       => ['Maintenance History by Machine', 'Maintenance', 'Closed work orders per asset'],
@@ -51,6 +57,7 @@ class ReportController extends Controller
         'department-downtime'       => ['Department-wise Downtime', 'Downtime', 'Downtime hours per department'],
         'monthly-downtime'          => ['Monthly Downtime', 'Downtime', 'Downtime hours per month'],
         'breakdown-frequency'       => ['Breakdown Frequency', 'Downtime', 'Breakdown count per asset'],
+        'reliability'               => ['MTBF & MTTR', 'Downtime', 'Average running time between breakdowns and average repair time per machine'],
         'repeat-failure'            => ['Repeat Failure Report', 'Downtime', 'Assets with the same problem category more than once'],
         'stock'                     => ['Spare Parts Stock', 'Inventory', 'Current stock and value'],
         'stock-ledger'              => ['Stock Ledger', 'Inventory', 'All stock movements'],
@@ -79,11 +86,14 @@ class ReportController extends Controller
     {
         abort_unless(isset(self::REPORTS[$report]), 404);
 
+        $request->validate(['from' => 'nullable|date', 'to' => 'nullable|date', 'group' => 'nullable|in:' . implode(',', array_keys(EfficiencyService::GROUPS))]);
+
         $filters = [
-            'from'          => $request->input('from', now()->subMonths(3)->startOfMonth()->toDateString()),
-            'to'            => $request->input('to', now()->toDateString()),
+            'from'          => $request->input('from') ?: now()->subMonths(3)->startOfMonth()->toDateString(),
+            'to'            => $request->input('to') ?: now()->toDateString(),
             'department_id' => $request->input('department_id'),
             'asset_id'      => $request->input('asset_id'),
+            'group'         => $request->input('group') ?: 'month',
         ];
 
         $method = 'build' . str_replace('-', '', ucwords($report, '-'));
@@ -105,6 +115,7 @@ class ReportController extends Controller
             'rows'        => $data['rows'],
             'totals'      => $data['totals'] ?? null,
             'filters'     => $filters,
+            'grouped'     => in_array($report, ['machine-efficiency', 'department-efficiency']),
             'departments' => Department::orderBy('name')->get(),
             'assets'      => Asset::orderBy('asset_code')->get(['id', 'asset_code', 'name']),
         ]);
@@ -123,7 +134,135 @@ class ReportController extends Controller
                      ->when($f['department_id'], fn ($q, $v) => $q->where($deptCol, $v));
     }
 
+    /** Department filter for tables that only know the machine. */
+    protected function applyAssetOwner($query, array $f)
+    {
+        return $query->when($f['asset_id'], fn ($q, $v) => $q->where('asset_id', $v))
+                     ->when($f['department_id'], fn ($q, $v) => $q->whereHas('asset', fn ($a) => $a->where('department_id', $v)));
+    }
+
     // ================================================================ Production
+
+    protected function buildMachineEfficiency(array $f): array
+    {
+        $service = app(EfficiencyService::class);
+        $target = (float) setting('pm.efficiency_target', 85);
+        $pct = fn ($v) => $v !== null ? $v . '%' : '-';
+
+        $rows = $service->byMachine($f, $f['group'])->map(fn ($r) => [
+            'period'       => $r['label'],
+            'asset'        => $r['asset']->asset_code . ' ' . $r['asset']->name,
+            'department'   => $r['department'],
+            'rated'        => $r['asset']->rated_capacity ? ($r['asset']->rated_capacity + 0) . ' ' . $r['asset']->capacity_unit . ' / ' . ($r['asset']->capacity_hours + 0) . ' h' : 'Not set',
+            'runs'         => $r['runs'],
+            'hours'        => $r['hours'],
+            'expected'     => $r['efficiency'] !== null ? $r['expected'] : '-',
+            'actual'       => $r['output'],
+            'efficiency'   => $pct($r['efficiency']),
+            'result'       => $r['efficiency'] === null ? '-' : ($r['efficiency'] >= $target ? 'On target' : 'Below target'),
+            'downtime'     => $f['group'] === 'shift' ? '-' : $r['downtime'],
+            'availability' => $f['group'] === 'shift' ? '-' : $pct($r['availability']),
+        ])->all();
+
+        $t = $service->measure($service->logs($f), (float) $service->downtime($f)->sum('downtime_hours'));
+        return [
+            'columns' => ['period' => 'Period', 'asset' => 'Machine', 'department' => 'Department', 'rated' => 'Rated Capacity', 'runs' => 'Runs', 'hours' => 'Hours Run', 'expected' => 'Expected Output', 'actual' => 'Actual Output', 'efficiency' => 'Efficiency', 'result' => 'Target ' . ($target + 0) . '%', 'downtime' => 'Downtime Hrs', 'availability' => 'Availability'],
+            'rows'    => $rows,
+            'totals'  => [['period' => 'TOTAL', 'runs' => $t['runs'], 'hours' => $t['hours'], 'efficiency' => $pct($t['efficiency']), 'downtime' => $t['downtime'], 'availability' => $pct($t['availability'])]],
+        ];
+    }
+
+    protected function buildDepartmentEfficiency(array $f): array
+    {
+        $service = app(EfficiencyService::class);
+        $pct = fn ($v) => $v !== null ? $v . '%' : '-';
+        $rows = $service->byDepartment($f, $f['group'])->map(fn ($r) => [
+            'period'       => $r['label'],
+            'department'   => $r['department'],
+            'machines'     => $r['machines'],
+            'runs'         => $r['runs'],
+            'hours'        => $r['hours'],
+            'standard'     => $r['standard'],
+            'efficiency'   => $pct($r['efficiency']),
+            'downtime'     => $f['group'] === 'shift' ? '-' : $r['downtime'],
+            'availability' => $f['group'] === 'shift' ? '-' : $pct($r['availability']),
+        ])->all();
+
+        $t = $service->measure($service->logs($f), (float) $service->downtime($f)->sum('downtime_hours'));
+        return [
+            'columns' => ['period' => 'Period', 'department' => 'Department', 'machines' => 'Machines', 'runs' => 'Runs', 'hours' => 'Hours Run', 'standard' => 'Standard Hours', 'efficiency' => 'Efficiency', 'downtime' => 'Downtime Hrs', 'availability' => 'Availability'],
+            'rows'    => $rows,
+            'totals'  => [['period' => 'TOTAL', 'runs' => $t['runs'], 'hours' => $t['hours'], 'standard' => $t['standard'], 'efficiency' => $pct($t['efficiency']), 'downtime' => $t['downtime'], 'availability' => $pct($t['availability'])]],
+        ];
+    }
+
+    protected function buildRunningTime(array $f): array
+    {
+        $rows = app(EfficiencyService::class)->logs($f)->map(fn ($l) => [
+            'date'       => show_date($l->log_date),
+            'asset'      => $l->asset->asset_code . ' ' . $l->asset->name,
+            'department' => $l->asset->department?->name,
+            'shift'      => $l->shift?->name,
+            'start'      => $l->started_at?->format('h:i A') ?? '-',
+            'stop'       => $l->stopped_at?->format('h:i A') ?? '-',
+            'hours'      => $l->hours_run + 0,
+            'actual'     => $l->output_quantity + 0,
+            'unit'       => $l->unit,
+            'efficiency' => $l->efficiency() !== null ? $l->efficiency() . '%' : '-',
+            'operator'   => $l->operator?->name,
+            'remarks'    => $l->remarks,
+        ])->all();
+        return [
+            'columns' => ['date' => 'Date', 'asset' => 'Machine', 'department' => 'Department', 'shift' => 'Shift', 'start' => 'Start', 'stop' => 'Stop', 'hours' => 'Hours Run', 'actual' => 'Output', 'unit' => 'Unit', 'efficiency' => 'Efficiency', 'operator' => 'Operator', 'remarks' => 'Remarks'],
+            'rows'    => $rows,
+            'totals'  => [['date' => 'TOTAL', 'hours' => round(array_sum(array_column($rows, 'hours')), 2)]],
+        ];
+    }
+
+    protected function buildReliability(array $f): array
+    {
+        $rows = app(EfficiencyService::class)->reliability($f)->map(fn ($r) => [
+            'asset'      => $r['asset']->asset_code . ' ' . $r['asset']->name,
+            'department' => $r['asset']->department?->name,
+            'hours'      => $r['hours'],
+            'basis'      => $r['basis'],
+            'breakdowns' => $r['breakdowns'],
+            'mtbf'       => $r['mtbf'] ?? 'No breakdown',
+            'repairs'    => $r['repairs'],
+            'mttr'       => $r['mttr'] ?? '-',
+        ])->all();
+        return ['columns' => ['asset' => 'Machine', 'department' => 'Department', 'hours' => 'Operating Hrs', 'basis' => 'Hours From', 'breakdowns' => 'Breakdowns', 'mtbf' => 'MTBF (hrs)', 'repairs' => 'Repairs Closed', 'mttr' => 'MTTR (hrs)'], 'rows' => $rows];
+    }
+
+    protected function buildRequestTurnaround(array $f): array
+    {
+        $keys = ['inspection', 'assessment', 'approval', 'assignment', 'repair', 'verification'];
+        $requests = $this->applyAssetDept(MaintenanceRequest::whereBetween('request_date', $this->range($f)), $f)
+            ->with(['asset', 'department', 'requester', 'history.user', 'workOrder.technician'])->orderBy('request_date')->get();
+
+        $rows = $requests->map(function ($r) use ($keys) {
+            $stages = RequestTrackingService::stages($r);
+            $hours = fn ($k) => $stages[$k]['minutes'] !== null ? round($stages[$k]['minutes'] / 60, 1) : null;
+            $row = ['no' => $r->request_no, 'asset' => $r->asset->asset_code . ' ' . $r->asset->name, 'department' => $r->department?->name, 'priority' => ucfirst($r->priority),
+                    'status' => status_label($r->status), 'pending' => RequestTrackingService::pendingWith($r) ?? '-'];
+            foreach ($keys as $k) {
+                $row[$k] = $hours($k);
+            }
+            $row['total'] = round(array_sum(array_map($hours, $keys)), 1);
+            return $row;
+        });
+
+        $average = ['no' => 'AVERAGE'];
+        foreach ([...$keys, 'total'] as $k) {
+            $values = $rows->pluck($k)->filter(fn ($v) => $v !== null);
+            $average[$k] = $values->isNotEmpty() ? round($values->avg(), 1) : null;
+        }
+        return [
+            'columns' => ['no' => 'Request', 'asset' => 'Machine', 'department' => 'Department', 'priority' => 'Priority', 'status' => 'Status', 'pending' => 'Pending With', 'inspection' => 'Inspection (h)', 'assessment' => 'Assessment (h)', 'approval' => 'Approval (h)', 'assignment' => 'Assigning (h)', 'repair' => 'Repair (h)', 'verification' => 'Verification (h)', 'total' => 'Total (h)'],
+            'rows'    => $rows->all(),
+            'totals'  => $rows->isNotEmpty() ? [$average] : null,
+        ];
+    }
 
     protected function buildMachineCapacity(array $f): array
     {
@@ -137,8 +276,8 @@ class ReportController extends Controller
             'date'      => show_date($l->log_date),
             'asset'     => $l->asset->asset_code . ' ' . $l->asset->name,
             'shift'     => $l->shift?->name,
-            'rated'     => $l->asset->rated_capacity ? ($l->asset->rated_capacity + 0) . ' ' . $l->asset->capacity_unit . ' / ' . ($l->asset->capacity_hours + 0) . ' h' : '-',
-            'rated_hr'  => $l->asset->ratedPerHour(),
+            'rated'     => $l->ratedPerHour() ? (($l->rated_capacity ?? $l->asset->rated_capacity) + 0) . ' ' . $l->unit . ' / ' . (($l->capacity_hours ?? $l->asset->capacity_hours) + 0) . ' h' : '-',
+            'rated_hr'  => $l->ratedPerHour() ? round($l->ratedPerHour(), 2) : null,
             'hours'     => $l->hours_run + 0,
             'expected'  => $l->expectedOutput(),
             'actual'    => $l->output_quantity + 0,
@@ -152,12 +291,13 @@ class ReportController extends Controller
             $asset = $group->first()->asset;
             $hours = $group->sum('hours_run');
             $actual = $group->sum('output_quantity');
-            $expected = $asset->ratedPerHour() ? $asset->ratedPerHour() * $hours : null;
+            $expected = $group->sum(fn ($l) => $l->expectedOutput() ?? 0) ?: null;
+            $efficiency = app(EfficiencyService::class)->measure($group)['efficiency'];
             return [
-                'date' => 'TOTAL', 'asset' => $asset->asset_code . ' ' . $asset->name, 'shift' => '', 'rated' => '', 'rated_hr' => $asset->ratedPerHour(),
+                'date' => 'TOTAL', 'asset' => $asset->asset_code . ' ' . $asset->name, 'shift' => '', 'rated' => '', 'rated_hr' => '',
                 'hours' => round($hours, 2), 'expected' => $expected !== null ? round($expected, 2) : null, 'actual' => round($actual, 2),
                 'actual_hr' => $hours > 0 ? round($actual / $hours, 2) : 0,
-                'efficiency' => $expected ? round($actual / $expected * 100, 1) . '%' : '-', 'operator' => '',
+                'efficiency' => $efficiency !== null ? $efficiency . '%' : '-', 'operator' => '',
             ];
         })->values()->all();
 
@@ -239,12 +379,12 @@ class ReportController extends Controller
 
     protected function buildDepartmentMaintenance(array $f): array
     {
-        $rows = Department::orderBy('name')->get()->map(function ($d) use ($f) {
-            $wo = WorkOrder::where('department_id', $d->id)->whereBetween('created_at', $this->range($f));
+        $rows = Department::when($f['department_id'], fn ($q, $v) => $q->where('id', $v))->orderBy('name')->get()->map(function ($d) use ($f) {
+            $wo = WorkOrder::where('department_id', $d->id)->when($f['asset_id'], fn ($q, $v) => $q->where('asset_id', $v))->whereBetween('created_at', $this->range($f));
             return [
                 'department' => $d->name,
-                'requests'   => MaintenanceRequest::where('department_id', $d->id)->whereBetween('request_date', $this->range($f))->count(),
-                'breakdowns' => MaintenanceRequest::where('department_id', $d->id)->where('request_type', 'breakdown')->whereBetween('request_date', $this->range($f))->count(),
+                'requests'   => MaintenanceRequest::where('department_id', $d->id)->when($f['asset_id'], fn ($q, $v) => $q->where('asset_id', $v))->whereBetween('request_date', $this->range($f))->count(),
+                'breakdowns' => MaintenanceRequest::where('department_id', $d->id)->when($f['asset_id'], fn ($q, $v) => $q->where('asset_id', $v))->where('request_type', 'breakdown')->whereBetween('request_date', $this->range($f))->count(),
                 'work_orders'=> (clone $wo)->count(),
                 'closed'     => (clone $wo)->where('status', 'closed')->count(),
                 'cost'       => (clone $wo)->sum('actual_cost'),
@@ -256,7 +396,7 @@ class ReportController extends Controller
 
     protected function buildTechnicianWork(array $f): array
     {
-        $rows = WorkOrder::with('technician')->whereNotNull('assigned_to')->whereBetween('created_at', $this->range($f))->get()
+        $rows = $this->applyAssetDept(WorkOrder::with('technician')->whereNotNull('assigned_to')->whereBetween('created_at', $this->range($f)), $f)->get()
             ->groupBy('assigned_to')->map(fn ($g) => [
                 'technician' => $g->first()->technician?->name, 'assigned' => $g->count(), 'closed' => $g->where('status', 'closed')->count(),
                 'open' => $g->whereNotIn('status', ['closed', 'cancelled'])->count(), 'labour' => $g->sum('labour_hours'), 'cost' => $g->sum('actual_cost'),
@@ -268,6 +408,7 @@ class ReportController extends Controller
     {
         $rows = \App\Models\WorkOrderLabour::with(['user', 'workOrder.asset'])->whereBetween('work_date', [$f['from'], $f['to']])
             ->when($f['asset_id'], fn ($q, $v) => $q->whereHas('workOrder', fn ($w) => $w->where('asset_id', $v)))
+            ->when($f['department_id'], fn ($q, $v) => $q->whereHas('workOrder', fn ($w) => $w->where('department_id', $v)))
             ->orderBy('work_date')->get()->map(fn ($l) => [
                 'date' => show_date($l->work_date), 'person' => $l->user->name, 'wo' => $l->workOrder->wo_no, 'asset' => $l->workOrder->asset->name,
                 'hours' => $l->hours, 'rate' => $l->rate, 'cost' => round($l->hours * $l->rate, 2), 'remarks' => $l->remarks,
@@ -295,18 +436,18 @@ class ReportController extends Controller
 
     protected function buildPmSchedule(array $f): array
     {
-        return ['columns' => $this->planColumns(), 'rows' => $this->planRows($this->applyAssetDept(PmPlan::where('is_active', true), $f, 'asset_id', 'id')->when($f['department_id'], fn ($q, $v) => $q->whereHas('asset', fn ($a) => $a->where('department_id', $v))))];
+        return ['columns' => $this->planColumns(), 'rows' => $this->planRows($this->applyAssetOwner(PmPlan::where('is_active', true), $f))];
     }
 
     protected function buildPmDue(array $f): array
     {
-        $q = PmPlan::where('is_active', true)->whereBetween('next_due_date', [today(), today()->addDays((int) setting('pm.due_soon_days', 30))])->when($f['asset_id'], fn ($q, $v) => $q->where('asset_id', $v));
+        $q = $this->applyAssetOwner(PmPlan::where('is_active', true)->whereBetween('next_due_date', [today(), today()->addDays((int) setting('pm.due_soon_days', 30))]), $f);
         return ['columns' => $this->planColumns(), 'rows' => $this->planRows($q)];
     }
 
     protected function buildPmOverdue(array $f): array
     {
-        $q = PmPlan::with('asset')->where('is_active', true)->when($f['asset_id'], fn ($q, $v) => $q->where('asset_id', $v));
+        $q = $this->applyAssetOwner(PmPlan::with('asset')->where('is_active', true), $f);
         $rows = collect($this->planRows($q))->where('status', 'Overdue')->values()->all();
         return ['columns' => $this->planColumns(), 'rows' => $rows];
     }
@@ -323,7 +464,7 @@ class ReportController extends Controller
 
     protected function buildPmCompletion(array $f): array
     {
-        $q = $this->applyAssetDept(PmLog::whereBetween('completed_date', [$f['from'], $f['to']]), $f, 'asset_id', 'id');
+        $q = $this->applyAssetOwner(PmLog::whereBetween('completed_date', [$f['from'], $f['to']]), $f);
         return ['columns' => ['date' => 'Completed', 'plan' => 'Plan', 'asset' => 'Asset', 'by' => 'By', 'due' => 'Due Date', 'on_time' => 'On Time', 'hours' => 'Run Hrs', 'ok' => 'OK', 'not_ok' => 'Not OK', 'duration' => 'Duration', 'cost' => 'Cost', 'remarks' => 'Remarks'], 'rows' => $this->pmLogRows($q)];
     }
 
@@ -336,7 +477,7 @@ class ReportController extends Controller
 
     protected function buildPmCompliance(array $f): array
     {
-        $logs = PmLog::with(['asset', 'schedule'])->whereBetween('completed_date', [$f['from'], $f['to']])->get();
+        $logs = $this->applyAssetOwner(PmLog::with(['asset', 'schedule'])->whereBetween('completed_date', [$f['from'], $f['to']]), $f)->get();
         $overdueNow = PmPlan::with('asset')->where('is_active', true)->get()->filter->isOverdue()->groupBy('asset_id');
         $rows = $logs->groupBy('asset_id')->map(function ($g) use ($overdueNow) {
             $onTime = $g->filter(fn ($l) => $l->schedule?->due_date && $l->completed_date->lte($l->schedule->due_date->copy()->addDays(3)))->count();
@@ -359,7 +500,8 @@ class ReportController extends Controller
     protected function buildDepartmentDowntime(array $f): array
     {
         $rows = WorkOrder::join('pm_departments', 'pm_departments.id', '=', 'pm_work_orders.department_id')->where('status', 'closed')->whereBetween('closed_at', $this->range($f))
-            ->selectRaw('pm_departments.name as department, COUNT(*) as work_orders, SUM(downtime_hours) as downtime, SUM(actual_cost) as cost')->groupBy('pm_departments.name')->get()->map(fn ($r) => (array) $r)->all();
+            ->when($f['asset_id'], fn ($q, $v) => $q->where('asset_id', $v))->when($f['department_id'], fn ($q, $v) => $q->where('department_id', $v))
+            ->selectRaw('pm_departments.name as department, COUNT(*) as work_orders, SUM(downtime_hours) as downtime, SUM(actual_cost) as cost')->groupBy('pm_departments.name')->get()->map(fn ($r) => $r->getAttributes())->all();
         return ['columns' => ['department' => 'Department', 'work_orders' => 'Work Orders', 'downtime' => 'Downtime Hrs', 'cost' => 'Cost'], 'rows' => $rows];
     }
 
@@ -367,16 +509,17 @@ class ReportController extends Controller
     {
         $rows = $this->applyAssetDept(WorkOrder::where('status', 'closed')->whereBetween('closed_at', $this->range($f)), $f)
             ->selectRaw("DATE_FORMAT(closed_at, '%Y-%m') as month, COUNT(*) as work_orders, SUM(downtime_hours) as downtime, SUM(CASE WHEN work_type='breakdown' THEN 1 ELSE 0 END) as breakdowns, SUM(actual_cost) as cost")
-            ->groupBy('month')->orderBy('month')->get()->map(fn ($r) => (array) $r)->all();
+            ->groupBy('month')->orderBy('month')->get()->map(fn ($r) => $r->getAttributes())->all();
         return ['columns' => ['month' => 'Month', 'work_orders' => 'Work Orders', 'breakdowns' => 'Breakdowns', 'downtime' => 'Downtime Hrs', 'cost' => 'Cost'], 'rows' => $rows];
     }
 
     protected function buildBreakdownFrequency(array $f): array
     {
         $rows = MaintenanceRequest::join('pm_assets', 'pm_assets.id', '=', 'pm_requests.asset_id')->where('request_type', 'breakdown')->whereBetween('request_date', $this->range($f))
+            ->when($f['asset_id'], fn ($q, $v) => $q->where('pm_requests.asset_id', $v))
             ->when($f['department_id'], fn ($q, $v) => $q->where('pm_requests.department_id', $v))
             ->selectRaw('pm_assets.asset_code, pm_assets.name, COUNT(*) as breakdowns, SUM(machine_stopped) as stoppages, SUM(production_affected) as production_hits')
-            ->groupBy('pm_assets.id', 'pm_assets.asset_code', 'pm_assets.name')->orderByDesc('breakdowns')->get()->map(fn ($r) => (array) $r)->all();
+            ->groupBy('pm_assets.id', 'pm_assets.asset_code', 'pm_assets.name')->orderByDesc('breakdowns')->get()->map(fn ($r) => $r->getAttributes())->all();
         return ['columns' => ['asset_code' => 'Code', 'name' => 'Asset', 'breakdowns' => 'Breakdowns', 'stoppages' => 'Machine Stopped', 'production_hits' => 'Production Affected'], 'rows' => $rows];
     }
 
@@ -384,6 +527,8 @@ class ReportController extends Controller
     {
         $rows = MaintenanceRequest::join('pm_assets', 'pm_assets.id', '=', 'pm_requests.asset_id')->leftJoin('pm_categories', 'pm_categories.id', '=', 'pm_requests.problem_category_id')
             ->whereBetween('request_date', $this->range($f))
+            ->when($f['asset_id'], fn ($q, $v) => $q->where('pm_requests.asset_id', $v))
+            ->when($f['department_id'], fn ($q, $v) => $q->where('pm_requests.department_id', $v))
             ->selectRaw('pm_assets.asset_code, pm_assets.name, COALESCE(pm_categories.name, "Uncategorised") as problem, COUNT(*) as occurrences, MIN(request_date) as first_seen, MAX(request_date) as last_seen')
             ->groupBy('pm_assets.id', 'pm_assets.asset_code', 'pm_assets.name', 'problem')->having('occurrences', '>', 1)->orderByDesc('occurrences')->get()
             ->map(fn ($r) => ['asset_code' => $r->asset_code, 'name' => $r->name, 'problem' => $r->problem, 'occurrences' => $r->occurrences, 'first_seen' => show_date($r->first_seen), 'last_seen' => show_date($r->last_seen)])->all();
@@ -445,8 +590,9 @@ class ReportController extends Controller
             ->join('pm_assets', 'pm_assets.id', '=', 'pm_work_orders.asset_id')->join('pm_spares', 'pm_spares.id', '=', 'pm_stock_transactions.spare_id')
             ->whereIn('type', ['issue', 'return'])->whereBetween('transaction_date', [$f['from'], $f['to']])
             ->when($f['asset_id'], fn ($q, $v) => $q->where('pm_assets.id', $v))
+            ->when($f['department_id'], fn ($q, $v) => $q->where('pm_assets.department_id', $v))
             ->selectRaw("pm_assets.asset_code, pm_assets.name as asset, pm_spares.code as spare_code, pm_spares.name as spare, SUM(CASE WHEN type='issue' THEN quantity ELSE -quantity END) as qty, SUM(CASE WHEN type='issue' THEN quantity*pm_stock_transactions.unit_cost ELSE -quantity*pm_stock_transactions.unit_cost END) as value")
-            ->groupBy('pm_assets.asset_code', 'pm_assets.name', 'pm_spares.code', 'pm_spares.name')->orderBy('pm_assets.asset_code')->get()->map(fn ($r) => (array) $r)->all();
+            ->groupBy('pm_assets.asset_code', 'pm_assets.name', 'pm_spares.code', 'pm_spares.name')->orderBy('pm_assets.asset_code')->get()->map(fn ($r) => $r->getAttributes())->all();
         return ['columns' => ['asset_code' => 'Asset Code', 'asset' => 'Asset', 'spare_code' => 'Spare Code', 'spare' => 'Spare', 'qty' => 'Net Qty', 'value' => 'Value'], 'rows' => $rows];
     }
 
@@ -454,8 +600,10 @@ class ReportController extends Controller
     {
         $rows = StockTransaction::join('pm_work_orders', 'pm_work_orders.id', '=', 'pm_stock_transactions.work_order_id')->join('pm_spares', 'pm_spares.id', '=', 'pm_stock_transactions.spare_id')
             ->whereIn('type', ['issue', 'return'])->whereBetween('transaction_date', [$f['from'], $f['to']])
+            ->when($f['asset_id'], fn ($q, $v) => $q->where('pm_work_orders.asset_id', $v))
+            ->when($f['department_id'], fn ($q, $v) => $q->where('pm_work_orders.department_id', $v))
             ->selectRaw("pm_work_orders.wo_no, pm_spares.code as spare_code, pm_spares.name as spare, SUM(CASE WHEN type='issue' THEN quantity ELSE -quantity END) as qty, SUM(CASE WHEN type='issue' THEN quantity*pm_stock_transactions.unit_cost ELSE -quantity*pm_stock_transactions.unit_cost END) as value")
-            ->groupBy('pm_work_orders.wo_no', 'pm_spares.code', 'pm_spares.name')->orderBy('pm_work_orders.wo_no')->get()->map(fn ($r) => (array) $r)->all();
+            ->groupBy('pm_work_orders.wo_no', 'pm_spares.code', 'pm_spares.name')->orderBy('pm_work_orders.wo_no')->get()->map(fn ($r) => $r->getAttributes())->all();
         return ['columns' => ['wo_no' => 'Work Order', 'spare_code' => 'Spare Code', 'spare' => 'Spare', 'qty' => 'Net Qty', 'value' => 'Value'], 'rows' => $rows];
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasHistory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -10,7 +11,7 @@ use Illuminate\Notifications\Notifiable;
 
 class User extends Authenticatable
 {
-    use HasFactory, Notifiable;
+    use HasFactory, HasHistory, Notifiable;
 
     protected $fillable = [
         'employee_code', 'name', 'email', 'password', 'department_id',
@@ -97,6 +98,40 @@ class User extends Authenticatable
             }
         }
         return false;
+    }
+
+    /** Highest amount this user may approve. NULL = no limit, 0 = cannot approve. */
+    public function approvalLimit(): ?float
+    {
+        if ($this->isSuperAdmin()) {
+            return null;
+        }
+        $roles = $this->roles()->whereHas('permissions', fn ($q) => $q->where('name', 'pm.requests.approve'))->get();
+        if ($roles->contains(fn ($r) => $r->approval_limit === null)) {
+            return null;
+        }
+        return (float) $roles->max('approval_limit');
+    }
+
+    public function canApproveAmount($amount): bool
+    {
+        $limit = $this->approvalLimit();
+        return $this->hasPermission('pm.requests.approve') && ($limit === null || (float) $amount <= $limit);
+    }
+
+    /** Can this user see requests of every department? */
+    public function seesAllRequests(): bool
+    {
+        return $this->hasAnyPermission(MaintenanceRequest::SEE_ALL);
+    }
+
+    /**
+     * Department heads are limited to their own department.
+     * Returns null when there is no such limit, 0 when the user has no department set.
+     */
+    public function departmentLimit(): ?int
+    {
+        return !$this->seesAllRequests() && $this->hasPermission('pm.requests.view_department') ? (int) $this->department_id : null;
     }
 
     public function getInitialsAttribute(): string

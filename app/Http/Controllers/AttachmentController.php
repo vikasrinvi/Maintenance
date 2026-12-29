@@ -4,13 +4,29 @@ namespace App\Http\Controllers;
 
 use App\Models\Attachment;
 use App\Services\AttachmentService;
-use Illuminate\Support\Facades\Storage;
 
 class AttachmentController extends Controller
 {
     public function download(Attachment $attachment)
     {
-        return Storage::disk('public')->download($attachment->file_path, $attachment->file_name);
+        $this->check($attachment);
+        return $attachment->storage()->download($attachment->file_path, $attachment->file_name);
+    }
+
+    /** Opens photos and PDFs in the browser; anything else is downloaded. */
+    public function view(Attachment $attachment)
+    {
+        $this->check($attachment);
+        if (!$attachment->opens_in_browser) {
+            return $this->download($attachment);
+        }
+        return $attachment->storage()->response($attachment->file_path, $attachment->file_name, ['X-Content-Type-Options' => 'nosniff']);
+    }
+
+    protected function check(Attachment $attachment): void
+    {
+        abort_unless($attachment->isVisibleTo(auth()->user()), 403, 'You do not have permission to open this file.');
+        abort_unless($attachment->storage()->exists($attachment->file_path), 404, 'File not found.');
     }
 
     /**

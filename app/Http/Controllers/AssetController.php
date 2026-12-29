@@ -6,7 +6,6 @@ use App\Http\Requests\AssetRequest;
 use App\Models\Asset;
 use App\Models\AssetBom;
 use App\Models\AssetReading;
-use App\Models\CapacityLog;
 use App\Models\Category;
 use App\Models\Department;
 use App\Models\Plant;
@@ -15,6 +14,7 @@ use App\Models\Spare;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Services\AttachmentService;
+use App\Services\ProductionLogService;
 use Illuminate\Http\Request;
 
 class AssetController extends Controller
@@ -170,16 +170,7 @@ class AssetController extends Controller
 
     public function storeCapacityLog(Request $request, Asset $asset)
     {
-        $data = $request->validate([
-            'log_date'        => 'required|date',
-            'shift_id'        => 'nullable|exists:pm_shifts,id',
-            'hours_run'       => 'required|numeric|min:0.1|max:24',
-            'output_quantity' => 'required|numeric|min:0',
-            'operator_id'     => 'nullable|exists:users,id',
-            'remarks'         => 'nullable|string|max:255',
-        ]);
-
-        CapacityLog::create($data + ['asset_id' => $asset->id, 'unit' => $asset->capacity_unit, 'created_by' => auth()->id()]);
+        app(ProductionLogService::class)->save($asset, $request->validate(ProductionLogService::rules()));
         flash_toast('success', 'Production log recorded.');
         return back();
     }

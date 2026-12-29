@@ -15,6 +15,7 @@ use App\Models\WorkOrderTask;
 use App\Services\AttachmentService;
 use App\Services\WorkOrderService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 
 class WorkOrderController extends Controller
 {
@@ -110,10 +111,12 @@ class WorkOrderController extends Controller
             'planned_end'   => 'required|date|after_or_equal:planned_start',
             'safety_requirements' => 'nullable|string|max:2000',
             'permit_required'     => 'boolean',
-        ]);
+        ] + AttachmentService::stepRules());
+        $data = Arr::except($data, ['attachments', 'doc_type']);
         // Safety rule: once a permit is required (by the technical assessment) it cannot be switched off here
         $data['permit_required'] = $request->boolean('permit_required') || $workOrder->permit_required;
         $this->service->assign($workOrder, $data);
+        AttachmentService::storeStep($workOrder, $request, 'assignment');
         flash_toast('success', 'Work order assigned.');
         return back();
     }
@@ -129,8 +132,9 @@ class WorkOrderController extends Controller
     public function hold(Request $request, WorkOrder $workOrder)
     {
         $this->authorizeTechnician($workOrder);
-        $data = $request->validate(['hold_reason' => 'required|string|min:3|max:1000']);
+        $data = $request->validate(['hold_reason' => 'required|string|min:3|max:1000'] + AttachmentService::stepRules());
         $this->service->hold($workOrder, $data['hold_reason']);
+        AttachmentService::storeStep($workOrder, $request, 'repair');
         flash_toast('warning', 'Work order put on hold.');
         return back();
     }
@@ -149,9 +153,11 @@ class WorkOrderController extends Controller
             'other_cost'           => 'nullable|numeric|min:0',
             'before_photos.*'      => 'nullable|' . AttachmentService::rule(),
             'after_photos.*'       => 'nullable|' . AttachmentService::rule(),
-        ]);
+        ] + AttachmentService::stepRules());
+        $data = Arr::except($data, ['attachments', 'doc_type', 'before_photos', 'after_photos']);
 
         $this->service->complete($workOrder, $data, $request->file('before_photos'), $request->file('after_photos'));
+        AttachmentService::storeStep($workOrder, $request, 'repair');
         flash_toast('success', 'Work recorded. Sent for supervisor verification.');
         return back();
     }
@@ -169,7 +175,8 @@ class WorkOrderController extends Controller
             'remarks'              => 'required|string|min:3|max:2000',
             'final_machine_status' => 'nullable|in:active,idle,under_maintenance,breakdown,decommissioned',
             'actual_cost'          => 'nullable|numeric|min:0',
-        ]);
+        ] + AttachmentService::stepRules());
+        $data = Arr::except($data, ['attachments', 'doc_type']);
         foreach (['machine_operation_ok', 'safety_ok', 'repair_quality_ok', 'production_ready'] as $f) {
             $data[$f] = $request->boolean($f);
         }
@@ -180,14 +187,16 @@ class WorkOrderController extends Controller
         }
 
         $this->service->verify($workOrder, $data);
+        AttachmentService::storeStep($workOrder, $request, 'verification');
         flash_toast('success', $data['decision'] === 'approved' ? 'Work order verified and closed.' : 'Work order sent back to technician.');
         return back();
     }
 
     public function cancel(Request $request, WorkOrder $workOrder)
     {
-        $data = $request->validate(['reason' => 'required|string|min:3|max:1000']);
+        $data = $request->validate(['reason' => 'required|string|min:3|max:1000'] + AttachmentService::stepRules());
         $this->service->cancel($workOrder, $data['reason']);
+        AttachmentService::storeStep($workOrder, $request, 'assignment');
         flash_toast('success', 'Work order cancelled.');
         return back();
     }
@@ -196,6 +205,7 @@ class WorkOrderController extends Controller
 
     public function storeTask(Request $request, WorkOrder $workOrder)
     {
+        $this->authorizeOpenWork($workOrder);
         $data = $request->validate(['description' => 'required|string|max:255']);
         $workOrder->tasks()->create($data);
         flash_toast('success', 'Task added.');
@@ -205,12 +215,14 @@ class WorkOrderController extends Controller
     public function toggleTask(WorkOrder $workOrder, WorkOrderTask $task)
     {
         abort_unless($task->work_order_id === $workOrder->id, 404);
+        $this->authorizeOpenWork($workOrder);
         $task->update(['is_done' => !$task->is_done, 'done_by' => $task->is_done ? null : auth()->id(), 'done_at' => $task->is_done ? null : now()]);
         return back();
     }
 
     public function storeLabour(Request $request, WorkOrder $workOrder)
     {
+        $this->authorizeOpenWork($workOrder);
         $data = $request->validate([
             'user_id'   => 'required|exists:users,id',
             'work_date' => 'required|date',
@@ -227,9 +239,26 @@ class WorkOrderController extends Controller
 
     public function storePhotos(Request $request, WorkOrder $workOrder)
     {
-        $request->validate(['category' => 'required|in:before_photo,after_photo,document', 'attachments.*' => AttachmentService::rule()]);
-        AttachmentService::storeMany($workOrder, $request->file('attachments'), $request->category);
-        flash_toast('success', 'Files uploaded.');
+        $this->authorizeTechnician($workOrder);
+        // Also allowed after closing, because vendor bills often come later
+        $data = $request->validate([
+            'category'      => 'required|in:before_photo,after_photo,' . implode(',', array_keys(\App\Models\Attachment::TYPES)),
+            'attachments'   => 'nullable|required_without:note|array|max:10',
+            'attachments.*' => AttachmentService::rule(),
+            'note'          => 'nullable|string|max:2000',
+        ]);
+        $stage = match ($workOrder->status) {
+            'open', 'assigned' => 'assignment',
+            'verification_pending', 'completed' => 'verification',
+            'closed' => 'closed',
+            default => 'repair',
+        };
+        $files = $request->file('attachments', []);
+        AttachmentService::storeMany($workOrder, $files, $data['category'], $stage);
+        $text = trim(($data['note'] ?? '') . (count($files) ? ' [' . count($files) . ' file(s) added]' : ''));
+        $workOrder->logHistory('note', $text);
+        $workOrder->request?->logHistory('note', $workOrder->wo_no . ': ' . $text);
+        flash_toast('success', 'Saved.');
         return back();
     }
 
@@ -257,6 +286,12 @@ class WorkOrderController extends Controller
     }
 
     // ------------------------------------------------------------ Helpers
+
+    protected function authorizeOpenWork(WorkOrder $workOrder): void
+    {
+        $this->authorizeTechnician($workOrder);
+        abort_unless($workOrder->isOpen(), 403, 'This work order is closed.');
+    }
 
     /** Technician actions: only the assigned technician, their team lead, or a supervisor. */
     protected function authorizeTechnician(WorkOrder $workOrder): void

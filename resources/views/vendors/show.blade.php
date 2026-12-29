@@ -2,7 +2,7 @@
 @section('title', $vendor->name)
 @section('page-title'){{ $vendor->name }} {!! status_badge($vendor->is_active ? 'active' : 'inactive') !!}@endsection
 @section('breadcrumb')<li class="breadcrumb-item"><a href="{{ route('vendors.index') }}">Vendors</a></li><li class="breadcrumb-item active">{{ $vendor->code }}</li>@endsection
-@section('page-actions')@can('pm.vendors.manage')<a href="{{ route('vendors.edit', $vendor) }}" class="btn btn-primary btn-sm"><i class="bi bi-pencil me-1"></i> Edit</a>@endcan@endsection
+@section('page-actions')@can('pm.vendors.manage')<a href="{{ route('vendors.edit', $vendor) }}" class="btn btn-primary btn-sm"><i class="bi bi-pencil me-1"></i> Edit</a>@endcan @endsection
 @section('content')
 @php $services = $vendor->serviceRecords; $n = max(1, $services->count()); $rating = $vendor->slaRating(); @endphp
 <div class="row g-3"><div class="col-lg-8">

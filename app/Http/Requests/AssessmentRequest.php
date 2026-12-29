@@ -33,8 +33,7 @@ class AssessmentRequest extends FormRequest
             'spares.*.spare_name'      => 'nullable|string|max:150',
             'spares.*.quantity'        => 'nullable|numeric|min:0.01',
             'spares.*.estimated_cost'  => 'nullable|numeric|min:0',
-            'attachments.*'            => 'nullable|' . AttachmentService::rule(),
-        ];
+        ] + AttachmentService::stepRules();
     }
 
     protected function prepareForValidation(): void

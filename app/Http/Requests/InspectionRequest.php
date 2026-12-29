@@ -27,8 +27,7 @@ class InspectionRequest extends FormRequest
             'remarks'            => 'nullable|string|max:2000',
             'recommendation'     => 'required|in:proceed,reject',
             'rejection_reason'   => 'required_if:recommendation,reject|nullable|string|max:1000',
-            'attachments.*'      => 'nullable|' . AttachmentService::rule(),
-        ];
+        ] + AttachmentService::stepRules();
     }
 
     protected function prepareForValidation(): void

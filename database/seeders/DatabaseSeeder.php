@@ -20,8 +20,8 @@ class DatabaseSeeder extends Seeder
             UserSeeder::class,
         ]);
 
-        if (env('SEED_DEMO_DATA', true)) {
-            $this->call(DemoDataSeeder::class);
+        if (config('app.seed_demo_data')) {
+            $this->call([DemoDataSeeder::class, DemoHistorySeeder::class]);
         }
     }
 }

@@ -26,7 +26,8 @@ spare parts, daily plant logs, AMC contracts, statutory compliance and calibrati
 11. [File uploads](#11-file-uploads)
 12. [Testing](#12-testing)
 13. [How to extend](#13-how-to-extend)
-14. [Change log](#14-change-log)
+14. [Version 1.1](#14-version-11--tracking-efficiency-and-roles)
+15. [Change log](#15-change-log)
 
 ---
 
@@ -87,6 +88,7 @@ The login page shows one-click buttons for them when `APP_ENV=local`.
 | 11 | compliance@plant.com | password | Chitra Compliance | Compliance Officer | Statutory compliance & calibration |
 | 12 | manager@plant.com | password | Mahesh Manager | Maintenance Manager | All maintenance modules (no admin module) |
 | 13 | management@plant.com | password | Meera Management | Management | Dashboard & reports, read-only |
+| 15 | depthead@plant.com | password | Harish Head | Department Head | Requests, running log and efficiency of Production only |
 | 14 | electrician@plant.com | password | Elan Electrician | Technician | Same as technician, member of the Electrical Team |
 
 To change a password: log in → top-right menu → **My Profile**, or Admin → **Users** → edit.
@@ -189,7 +191,7 @@ php artisan migrate:fresh --seed
 php artisan optimize:clear
 ```
 
-Uploaded files live in `storage/app/public/pm/`; delete that folder too if you want a fully clean start.
+Uploaded files live in `storage/app/private/pm/`; delete that folder too if you want a fully clean start.
 
 ## 3. Project structure
 
@@ -385,7 +387,7 @@ Rated capacity is set on the asset; runs are recorded on the asset page → *Cap
 ## 11. File uploads
 
 * Allowed: jpg, jpeg, png, gif, webp, pdf, doc, docx, xls, xlsx, csv, txt – max 10 MB (`AttachmentService::rule()`).
-* Stored under `storage/app/public/pm/<model>/<id>/`, served via `php artisan storage:link`.
+* Stored under `storage/app/private/pm/<model>/<id>/` and opened through a permission check. Machine images and avatars stay public (`php artisan storage:link`).
 * Upload is available on: assets (documents by type, photo), requests (complaint photos), inspections, assessments, work orders (before / after / documents), PM completion (evidence), permits (JSA), daily logs, AMC (contract), compliance & calibration records (certificates), user avatar, spare image.
 * Deleting a file is allowed for the uploader or the module's manage permission (`AttachmentController`).
 
@@ -413,6 +415,37 @@ php artisan test
 * **Email notifications:** `NotificationService::notifyUser()` is the single place to add a mail / SMS send.
 * **ERP integration:** stock movements all pass through `StockLedgerService::record()`; purchase requisitions are in `pm_purchase_requests`; users are Laravel's `users` table.
 
-## 14. Change log
+## 14. Version 1.1 – tracking, efficiency and roles
+
+**Upgrading an existing database** (take a backup first):
+
+```bash
+php artisan migrate
+php artisan db:seed --class=RolePermissionSeeder   # adds the new permissions, keeps your own role changes
+php artisan db:seed --class=MasterDataSeeder       # adds the new settings (also re-adds missing default masters)
+php artisan pm:secure-files                        # moves old uploads out of the public folder
+```
+
+`MasterDataSeeder` also creates any default department, vendor, team or category that is missing. On a live
+database with your own masters, skip it: the new settings fall back to their default values, but they only show on the
+Settings page after it has run.
+
+* **Request tracker** – every step with person, time taken, remarks and files; the list shows who has each request and for how long.
+* **Files at every step** – photo, bill, quotation, report or document with each action, and at any time (also after closing) with *Add a remark or file*.
+  Files are private (`storage/app/private/pm`) and open only through `AttachmentController`, which checks the permission.
+* **Machine running log** (`/production`) – start / stop time or hours, output, shift, operator. The rated capacity is stored with each run.
+* **Efficiency** = output ÷ rated output per hour ÷ hours run. Departments are added up in standard hours, so different units can be combined (`EfficiencyService`).
+* **New reports** – machine efficiency, department efficiency, running time register, MTBF & MTTR, request turnaround.
+* **Roles** – approval limit per role, nobody approves their own request (setting), Department Head role limited to its own department,
+  analytics dashboard only with `pm.dashboard.analytics`; others see *My Work*.
+* **Alerts** – email copy of alerts (Settings → `pm.email_alerts` = 1 after filling in `MAIL_*` in `.env`), escalation of requests nobody has attended.
+  Both need the cron line in section 1; the scheduler also sends the queued emails.
+* **Also** – forgot password, login limit (5 tries a minute), PM calendar, Excel import (Admin → Excel Import).
+* **Real installation** – set `SEED_DEMO_DATA=false`, `APP_ENV=production`, `APP_DEBUG=false`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`. Only one admin account is then created.
+* **Time zone** – `APP_TIMEZONE`, default `Asia/Kolkata` (was UTC).
+
+## 15. Change log
+
+* **v1.1 (Dec 2026)** – see section 14.
 
 * **v1.0 (Nov 2026)** – Initial complete system: all 18 modules of the specification, RBAC, 13 migrations, seeders with demo factory data, scheduler command, 35 reports with CSV/PDF/print, feature tests.
