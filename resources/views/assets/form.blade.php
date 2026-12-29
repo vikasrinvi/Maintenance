@@ -18,6 +18,10 @@
                         <select name="category_id" class="form-select"><option value="">-</option>@foreach($categories as $c)<option value="{{ $c->id }}" @selected(old('category_id', $asset->category_id) == $c->id)>{{ $c->name }}</option>@endforeach</select></div>
                     <div class="col-md-8"><label class="form-label">Parent Asset <small class="text-muted">(for hierarchy, e.g. the machine this motor belongs to)</small></label>
                         <select name="parent_id" class="form-select"><option value="">- None (top level) -</option>@foreach($parents as $p)@if($p->id !== $asset->id)<option value="{{ $p->id }}" @selected(old('parent_id', $asset->parent_id) == $p->id)>{{ $p->asset_code }} - {{ $p->name }}</option>@endif @endforeach</select></div>
+                    @if($companies->count() > 1)
+                    <div class="col-md-4"><label class="form-label required" for="ent">Company</label>
+                        <select name="entity_id" id="ent" class="form-select" required><option value="">Select…</option>@foreach($companies as $c)<option value="{{ $c->id }}" @selected(old('entity_id', $asset->entity_id) == $c->id)>{{ $c->name }}</option>@endforeach</select></div>
+                    @endif
                     <div class="col-md-4"><label class="form-label">Plant / Unit</label>
                         <select name="plant_id" class="form-select"><option value="">-</option>@foreach($plants as $p)<option value="{{ $p->id }}" @selected(old('plant_id', $asset->plant_id) == $p->id)>{{ $p->name }}</option>@endforeach</select></div>
                     <div class="col-md-4"><label class="form-label">Department</label>

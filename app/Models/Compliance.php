@@ -4,13 +4,14 @@ namespace App\Models;
 
 use App\Models\Concerns\HasAttachments;
 use App\Models\Concerns\HasHistory;
+use App\Models\Concerns\BelongsToEntity;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Compliance extends Model
 {
-    use HasAttachments, HasHistory;
+    use BelongsToEntity, HasAttachments, HasHistory;
 
     protected $table = 'pm_compliances';
     protected $guarded = ['id'];
@@ -45,5 +46,10 @@ class Compliance extends Model
         } else {
             $this->status = 'valid';
         }
+    }
+
+    public function entityThrough(): ?array
+    {
+        return ['asset_id', 'pm_assets'];
     }
 }

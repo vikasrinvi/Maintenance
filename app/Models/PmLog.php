@@ -3,13 +3,14 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasAttachments;
+use App\Models\Concerns\BelongsToEntity;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PmLog extends Model
 {
-    use HasAttachments;
+    use BelongsToEntity, HasAttachments;
 
     protected $table = 'pm_logs';
     protected $guarded = ['id'];
@@ -43,5 +44,10 @@ class PmLog extends Model
     public function items(): HasMany
     {
         return $this->hasMany(PmLogItem::class, 'log_id');
+    }
+
+    public function entityThrough(): ?array
+    {
+        return ['asset_id', 'pm_assets'];
     }
 }

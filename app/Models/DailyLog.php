@@ -4,12 +4,13 @@ namespace App\Models;
 
 use App\Models\Concerns\HasAttachments;
 use App\Models\Concerns\HasHistory;
+use App\Models\Concerns\BelongsToEntity;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class DailyLog extends Model
 {
-    use HasAttachments, HasHistory;
+    use BelongsToEntity, HasAttachments, HasHistory;
 
     protected $table = 'pm_daily_logs';
     protected $guarded = ['id'];
@@ -43,5 +44,10 @@ class DailyLog extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function entityThrough(): ?array
+    {
+        return ['asset_id', 'pm_assets'];
     }
 }

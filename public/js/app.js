@@ -6,21 +6,6 @@ document.addEventListener('DOMContentLoaded', function () {
         bootstrap.Toast.getOrCreateInstance(el).show();
     });
 
-    // Mobile sidebar toggle
-    var sidebar = document.getElementById('pmSidebar');
-    var backdrop = document.getElementById('sidebarBackdrop');
-    var toggle = document.getElementById('sidebarToggle');
-    if (toggle && sidebar) {
-        toggle.addEventListener('click', function () {
-            sidebar.classList.toggle('show');
-            backdrop.classList.toggle('show');
-        });
-        backdrop.addEventListener('click', function () {
-            sidebar.classList.remove('show');
-            backdrop.classList.remove('show');
-        });
-    }
-
     // Confirm dialogs: <form data-confirm="Are you sure?">
     document.querySelectorAll('form[data-confirm]').forEach(function (form) {
         form.addEventListener('submit', function (e) {
@@ -83,4 +68,32 @@ document.addEventListener('DOMContentLoaded', function () {
             });
         });
     });
+
+    // Department picker that narrows machine and process lists: data-dept-filter="#machine,#process"
+    document.querySelectorAll('[data-dept-filter]').forEach(function (dept) {
+        var lists = Array.from(document.querySelectorAll(dept.dataset.deptFilter)).map(function (el) {
+            return { el: el, options: Array.from(el.options) };
+        });
+        var update = function () {
+            lists.forEach(function (list) {
+                var chosen = list.el.value;
+                list.el.replaceChildren.apply(list.el, list.options.filter(function (o) { return !o.value || !dept.value || !o.dataset.dept || o.dataset.dept === dept.value; }));
+                list.el.value = chosen;
+                if (list.el.selectedIndex < 0) list.el.selectedIndex = 0;
+            });
+        };
+        dept.addEventListener('change', update);
+        update();
+    });
+
+    // Running time on the "running now" cards, updated every half minute
+    var clocks = document.querySelectorAll('[data-since]');
+    if (clocks.length) {
+        setInterval(function () {
+            clocks.forEach(function (el) {
+                var m = Math.floor((Date.now() - new Date(el.dataset.since)) / 60000);
+                el.textContent = m < 60 ? m + 'm' : m < 1440 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : Math.floor(m / 1440) + 'd ' + Math.floor((m % 1440) / 60) + 'h';
+            });
+        }, 30000);
+    }
 });

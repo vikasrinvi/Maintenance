@@ -13,15 +13,27 @@ class AssetRequest extends FormRequest
         return true; // permission checked by route middleware
     }
 
+    protected function prepareForValidation(): void
+    {
+        $this->merge(['entity_id' => $this->input('entity_id') ?: $this->route('asset')?->entity_id ?? app(\App\Services\EntityContext::class)->default()]);
+    }
+
+    public function messages(): array
+    {
+        return ['entity_id.required' => 'Please choose the company.'];
+    }
+
     public function rules(): array
     {
         $assetId = $this->route('asset')?->id;
+        $companies = app(\App\Services\EntityContext::class)->options();
 
         return [
             'asset_code'            => ['required', 'string', 'max:50', Rule::unique('pm_assets', 'asset_code')->ignore($assetId)->whereNull('deleted_at')],
             'name'                  => 'required|string|max:150',
             'category_id'           => 'nullable|exists:pm_categories,id',
             'parent_id'             => ['nullable', 'exists:pm_assets,id', Rule::notIn([$assetId])],
+            'entity_id'             => [Rule::requiredIf(fn () => $companies->isNotEmpty()), 'nullable', Rule::in($companies->modelKeys())],
             'department_id'         => 'nullable|exists:pm_departments,id',
             'plant_id'              => 'nullable|exists:pm_plants,id',
             'location'              => 'nullable|string|max:150',
@@ -39,7 +51,7 @@ class AssetRequest extends FormRequest
             'expected_life_years'   => 'nullable|numeric|min:0|max:100',
             'rated_capacity'        => 'nullable|numeric|min:0',
             'capacity_unit'         => 'nullable|string|max:20',
-            'capacity_hours'        => 'nullable|numeric|min:0.1|max:24',
+            'capacity_hours'        => 'nullable|numeric|min:0.1|max:9999',
             'specifications'        => 'nullable|string',
             'remarks'               => 'nullable|string',
             'image'                 => 'nullable|image|max:4096',

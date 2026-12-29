@@ -20,14 +20,11 @@ class User extends Authenticatable
 
     protected $hidden = ['password', 'remember_token'];
 
-    protected function casts(): array
-    {
-        return [
-            'email_verified_at' => 'datetime',
-            'password'          => 'hashed',
-            'is_active'         => 'boolean',
-        ];
-    }
+    protected $casts = [
+        'email_verified_at' => 'datetime',
+        'password'          => 'hashed',
+        'is_active'         => 'boolean',
+    ];
 
     /** Cached permission list so we only query once per request. */
     protected ?array $permissionCache = null;
@@ -42,6 +39,17 @@ class User extends Authenticatable
     public function roles(): BelongsToMany
     {
         return $this->belongsToMany(Role::class, 'pm_role_user', 'user_id', 'role_id');
+    }
+
+    /** Companies this user may see. No company = all companies. */
+    public function entities(): BelongsToMany
+    {
+        return $this->belongsToMany(Entity::class, 'pm_entity_user', 'user_id', 'entity_id');
+    }
+
+    public function mayUseEntity(?int $entityId): bool
+    {
+        return $entityId === null || $this->isSuperAdmin() || $this->entities->isEmpty() || $this->entities->contains('id', $entityId);
     }
 
     public function teams(): BelongsToMany

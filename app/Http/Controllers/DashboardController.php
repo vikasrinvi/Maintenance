@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AmcContract;
 use App\Models\Asset;
 use App\Models\Calibration;
+use App\Models\CapacityLog;
 use App\Models\Compliance;
 use App\Models\Department;
 use App\Models\MaintenanceRequest;
@@ -45,7 +46,13 @@ class DashboardController extends Controller
             }
         };
         $assetIds = Asset::where($assetFilter)->pluck('id');
-        $byAsset  = fn ($q) => $scoped ? $q->whereIn('asset_id', $assetIds) : $q;
+        $byAsset  = function ($q) use ($scoped, $assetIds, $departmentId, $plantId, $limit) {
+            // Requests and work orders have their own department, so the ones without a machine count too
+            if (($departmentId || $limit !== null) && !$plantId && in_array($q->getModel()::class, [MaintenanceRequest::class, WorkOrder::class])) {
+                return $q->where($q->getModel()->qualifyColumn('department_id'), $departmentId);
+            }
+            return $scoped ? $q->whereIn('asset_id', $assetIds) : $q;
+        };
         $range    = [$from . ' 00:00:00', $to . ' 23:59:59'];
         $dueSoon  = (int) setting('pm.due_soon_days', 30);
 
@@ -91,13 +98,19 @@ class DashboardController extends Controller
             'pm_on_time'   => $pmLogs->isNotEmpty() ? round($onTime / $pmLogs->count() * 100, 1) : null,
         ];
 
+        $running = CapacityLog::with(['asset', 'process'])->where('is_running', true)->when($scoped, fn ($q) => $q->whereIn('asset_id', $assetIds))->orderBy('started_at')->get();
+        $kpi['capacity_used'] = $overall['capacity_used'];
+
         // Short periods are shown by day or week so the trend stays readable
         $days = Carbon::parse($from)->diffInDays(Carbon::parse($to));
         $group = $days <= 31 ? 'day' : ($days <= 120 ? 'week' : 'month');
+        // Machines without a standard time are compared by capacity used instead
+        $table = $efficiency->byMachine($f);
+        $measure = $table->contains(fn ($r) => $r['efficiency'] !== null) ? 'efficiency' : 'capacity_used';
         $trend = $logs->groupBy(fn ($l) => $efficiency->period($l->log_date, $group))->sortKeys()
-            ->map(fn ($g, $p) => ['label' => $efficiency->periodLabel($p, $group), 'value' => $efficiency->measure($g)['efficiency']])->values();
-        $machines = $efficiency->byMachine($f)->filter(fn ($r) => $r['efficiency'] !== null)->sortBy('efficiency')->take(10)->values()
-            ->map(fn ($r) => ['name' => $r['asset']->name, 'value' => $r['efficiency'], 'hours' => $r['hours'], 'id' => $r['asset']->id]);
+            ->map(fn ($g, $p) => ['label' => $efficiency->periodLabel($p, $group), 'value' => $efficiency->measure($g)[$measure]])->values();
+        $machines = $table->filter(fn ($r) => $r[$measure] !== null)->sortBy($measure)->take(10)->values()
+            ->map(fn ($r) => ['name' => \Illuminate\Support\Str::limit($r['asset']->name, 28), 'value' => $r[$measure], 'hours' => $r['hours'], 'id' => $r['asset']->id]);
         $byDepartment = $efficiency->byDepartment($f)->sortByDesc('hours')->values();
 
         // ---------------- Requests waiting at each step
@@ -147,7 +160,7 @@ class DashboardController extends Controller
             'compliance' => $byAsset(Compliance::query())->with('asset')->whereIn('status', ['overdue', 'due_soon'])->orderBy('next_due_date')->limit(6)->get(),
         ];
 
-        return view('dashboard', compact('cards', 'kpi', 'target', 'trend', 'group', 'machines', 'byDepartment', 'pipeline', 'monthly',
+        return view('dashboard', compact('cards', 'kpi', 'running', 'target', 'trend', 'group', 'machines', 'measure', 'byDepartment', 'pipeline', 'monthly',
             'downtime', 'problems', 'spares', 'lists', 'from', 'to', 'departmentId', 'plantId') + [
             'locked'      => $limit !== null,
             'departments' => Department::orderBy('name')->get(),

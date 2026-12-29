@@ -1,0 +1,23 @@
+@extends('layouts.app')
+@section('title', 'Companies & ERP Data')
+@section('page-title', 'Companies & ERP Data')
+@section('breadcrumb')<li class="breadcrumb-item active">Companies &amp; ERP Data</li>@endsection
+@section('content')
+@php $result = session('erp'); @endphp
+@if($result)
+<div class="alert alert-success">Copied from the ERP. @foreach($result['counts'] as $name => [$new, $changed])<strong>{{ $name }}</strong>: {{ $new }} new, {{ $changed }} changed. @endforeach</div>
+@if($result['warnings'])<div class="card"><div class="card-header">{{ count($result['warnings']) }} things to check in the ERP</div><div class="card-body" style="max-height:320px;overflow:auto"><ul class="mb-0 small">@foreach($result['warnings'] as $w)<li>{{ $w }}</li>@endforeach</ul></div></div>@endif
+@endif
+@error('erp')<div class="alert alert-danger">{{ $message }}</div>@enderror
+<div class="row g-3">
+    <div class="col-lg-7"><div class="card"><div class="card-header">Companies</div><div class="table-responsive"><table class="table mb-0"><thead><tr><th>Code</th><th>Name</th><th>Short name</th><th class="text-end">Machines</th></tr></thead>
+        <tbody>@forelse($entities as $e)<tr><td class="fw-semibold">{{ $e->code }}</td><td>{{ $e->name }}</td><td>{{ $e->short_name }}</td><td class="text-end">{{ $e->machines }}</td></tr>@empty<tr><td colspan="4" class="text-muted text-center py-3">No companies yet. Copy them from the ERP, or add one.</td></tr>@endforelse</tbody></table></div>
+        <div class="card-footer"><form method="POST" action="{{ route('admin.erp.companies.store') }}" class="row g-2">@csrf
+            <div class="col-3"><input name="code" class="form-control form-control-sm" placeholder="Code" maxlength="10" required aria-label="Code"></div><div class="col-5"><input name="name" class="form-control form-control-sm" placeholder="Name" required aria-label="Name"></div><div class="col-2"><input name="short_name" class="form-control form-control-sm" placeholder="Short" aria-label="Short name"></div><div class="col-2"><button class="btn btn-sm btn-outline-primary w-100">Add</button></div></form></div></div></div>
+    <div class="col-lg-5"><div class="card"><div class="card-header">Copy from the ERP</div><div class="card-body">
+        <p>Companies, departments, designations and machines are copied from the ERP database <code>{{ config('database.connections.erp.database') }}</code>. The ERP itself is never changed.</p>
+        <p class="small text-muted">{{ $fromErp }} machines came from the ERP. Capacity you correct here is kept when you copy again.</p>
+        <form method="POST" action="{{ route('admin.erp.sync') }}">@csrf<button class="btn btn-primary">Copy now</button></form>
+    </div></div></div>
+</div>
+@endsection

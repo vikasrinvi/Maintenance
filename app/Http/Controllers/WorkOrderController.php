@@ -13,6 +13,7 @@ use App\Models\VendorService;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderTask;
 use App\Services\AttachmentService;
+use App\Services\EntityContext;
 use App\Services\WorkOrderService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -59,7 +60,11 @@ class WorkOrderController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'asset_id'            => 'required|exists:pm_assets,id',
+            'subject_type'        => 'nullable|in:' . implode(',', array_keys(MaintenanceRequest::SUBJECTS)),
+            'asset_id'            => 'nullable|required_without:subject|exists:pm_assets,id',
+            'subject'             => 'nullable|required_without:asset_id|string|max:150',
+            'location'            => 'nullable|string|max:150',
+            'entity_id'           => ['nullable', \Illuminate\Validation\Rule::in(app(EntityContext::class)->options()->modelKeys())],
             'department_id'       => 'nullable|exists:pm_departments,id',
             'work_type'           => 'required|string|max:40',
             'priority'            => 'required|in:critical,high,medium,low',
@@ -74,6 +79,9 @@ class WorkOrderController extends Controller
             'remarks'             => 'nullable|string|max:2000',
         ]);
         $data['permit_required'] = $request->boolean('permit_required');
+        $data['entity_id'] ??= app(EntityContext::class)->default();
+        // A machine wins over a typed subject
+        $data = !empty($data['asset_id']) ? ['subject_type' => 'machine', 'subject' => null] + $data : ['subject_type' => ($data['subject_type'] ?? 'machine') === 'machine' ? 'other' : $data['subject_type']] + $data;
 
         $workOrder = $this->service->createManual($data);
         flash_toast('success', 'Work order ' . $workOrder->wo_no . ' created.');
@@ -309,6 +317,7 @@ class WorkOrderController extends Controller
     {
         return [
             'assets'      => Asset::whereNotIn('status', ['decommissioned'])->orderBy('asset_code')->get(['id', 'asset_code', 'name', 'department_id']),
+            'companies'   => app(EntityContext::class)->options(),
             'departments' => Department::orderBy('name')->get(),
             'teams'       => Team::where('is_active', true)->get(),
             'technicians' => User::where('is_active', true)->orderBy('name')->get(),

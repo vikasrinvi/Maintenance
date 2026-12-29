@@ -34,8 +34,9 @@ class MaintenanceRequestController extends Controller
         $user = $request->user();
 
         $query = MaintenanceRequest::with(['asset', 'requester', 'department', 'workOrder.technician'])
-            ->when($request->q, fn ($q, $v) => $q->where(fn ($s) => $s->where('request_no', 'like', "%$v%")->orWhere('problem_description', 'like', "%$v%")))
+            ->when($request->q, fn ($q, $v) => $q->where(fn ($s) => $s->where('request_no', 'like', "%$v%")->orWhere('problem_description', 'like', "%$v%")->orWhere('subject', 'like', "%$v%")))
             ->when($request->status, fn ($q, $v) => $q->where('status', $v))
+            ->when($request->subject_type, fn ($q, $v) => $v === 'general' ? $q->where('subject_type', '!=', 'machine') : $q->where('subject_type', $v))
             ->when($request->stage, fn ($q, $v) => $q->whereIn('status', explode(',', $v)))
             ->when($request->open, fn ($q) => $q->whereNotIn('status', ['closed', 'cancelled', 'rejected']))
             ->when($request->priority, fn ($q, $v) => $q->where('priority', $v))
@@ -60,7 +61,7 @@ class MaintenanceRequestController extends Controller
     public function create(Request $request)
     {
         return view('requests.form', [
-            'maintenanceRequest' => new MaintenanceRequest(['asset_id' => $request->asset_id, 'priority' => 'medium', 'request_type' => 'breakdown']),
+            'maintenanceRequest' => new MaintenanceRequest(['subject_type' => isset(MaintenanceRequest::SUBJECTS[$request->subject_type]) ? $request->subject_type : 'machine', 'asset_id' => $request->asset_id, 'priority' => 'medium', 'request_type' => 'breakdown']),
         ] + $this->formData());
     }
 
@@ -220,7 +221,8 @@ class MaintenanceRequestController extends Controller
     {
         return [
             'assets'      => Asset::whereNotIn('status', ['decommissioned'])->orderBy('asset_code')->get(['id', 'asset_code', 'name', 'department_id', 'parent_id']),
-            'departments' => Department::orderBy('name')->get(),
+            'companies'   => app(\App\Services\EntityContext::class)->options(),
+            'departments' => Department::where('is_active', true)->orderBy('name')->get(),
             'shifts'      => Shift::where('is_active', true)->get(),
             'problems'    => Category::ofType('problem')->get(),
         ];

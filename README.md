@@ -1,12 +1,12 @@
 # PlantCare – Plant Maintenance & Operations Management System
 
-A complete, self-contained Laravel 12 application for managing factory machinery,
+A complete, self-contained Laravel 10 application for managing factory machinery,
 maintenance requests, approvals, work orders, preventive maintenance, safety permits,
 spare parts, daily plant logs, AMC contracts, statutory compliance and calibration.
 
-* **Stack:** Laravel 12, PHP 8.2, MySQL / MariaDB, Blade + Bootstrap 5 (CDN), Chart.js, dompdf
+* **Stack:** Laravel 10, PHP 8.1 or newer, MySQL / MariaDB, Blade + Bootstrap 5 (CDN), Chart.js, dompdf
 * **No build step:** plain CSS/JS in `public/`, Bootstrap and Chart.js come from CDN. Vite / Tailwind are not used.
-* **Every table is prefixed `pm_`** so the module can live inside an existing ERP database.
+* **Every table except `users` is prefixed `pm_`.** Use a separate database: the ERP has its own `users` table. The ERP database is only read (section 15).
 
 ---
 
@@ -27,7 +27,8 @@ spare parts, daily plant logs, AMC contracts, statutory compliance and calibrati
 12. [Testing](#12-testing)
 13. [How to extend](#13-how-to-extend)
 14. [Version 1.1](#14-version-11--tracking-efficiency-and-roles)
-15. [Change log](#15-change-log)
+15. [Version 1.2](#15-version-12--two-companies-processes-and-own-reports)
+16. [Change log](#16-change-log)
 
 ---
 
@@ -210,12 +211,12 @@ app/
 database/migrations/                      13 migrations, grouped by module, each documented
 database/seeders/                         RolePermissionSeeder, MasterDataSeeder, UserSeeder, DemoDataSeeder
 resources/views/
-  layouts/app.blade.php                   header + sidebar + footer + toast
-  partials/                               sidebar, header, footer, toast, attachments, history, upload-field
+  layouts/app.blade.php                   top menu + footer + toast
+  partials/                               navbar, header, footer, toast, attachments, history, upload-field
   <module>/index|form|show.blade.php      one folder per module
 public/css/app.css  public/js/app.js      the only custom front-end files
 routes/web.php                            all routes, grouped by module, permission on every route
-routes/console.php                        schedule definition
+app/Console/Kernel.php                    schedule definition
 tests/Feature/                            route smoke test + end-to-end workflow test
 ```
 
@@ -240,7 +241,7 @@ tests/Feature/                            route smoke test + end-to-end workflow
 | Decision | Why |
 |---|---|
 | **Own simple RBAC (4 tables) instead of a package** | Easy to read and change; nothing hidden. `User::hasPermission()` + one middleware + `Gate::before` so `@can('pm.assets.view')` works in Blade. |
-| **Permissions on every route** (`->middleware('permission:…')`) | The specification requires server-side checks, not just hidden buttons. The sidebar hides links as a convenience only. |
+| **Permissions on every route** (`->middleware('permission:…')`) | The specification requires server-side checks, not just hidden buttons. The menu hides links as a convenience only. |
 | **One polymorphic `pm_attachments` table** instead of a documents table per module | Every module needs uploads (asset manuals, complaint photos, before/after repair photos, certificates…). One table + one trait + one partial view keeps it consistent. The `category` column says what kind of document it is. |
 | **One polymorphic `pm_history` table** for the audit trail | Same reason. `$model->logHistory('approved', 'remarks', 'from', 'to')` is one line and every "show" page includes the same timeline partial. |
 | **Workflow records are inserted, never updated** (inspections, assessments, approvals, stock transactions, PM logs) | The spec says history must never disappear and approvers must not overwrite earlier decisions. Re-submission just adds another row. |
@@ -357,7 +358,7 @@ Users (roles, teams, activate/deactivate – never deleted), roles & permissions
 
 ## 9. Automation / scheduler
 
-`php artisan pm:run-schedulers` (daily 06:00, PM section every 4 hours – see `routes/console.php`):
+`php artisan pm:run-schedulers` (daily 06:00, PM section every 4 hours – see `app/Console/Kernel.php`):
 
 1. PM due check by date (look-ahead `pm.pm_lookahead_days`) and by running hours → schedule + work order + notification.
 2. PM overdue reminders.
@@ -444,7 +445,40 @@ Settings page after it has run.
 * **Real installation** – set `SEED_DEMO_DATA=false`, `APP_ENV=production`, `APP_DEBUG=false`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`. Only one admin account is then created.
 * **Time zone** – `APP_TIMEZONE`, default `Asia/Kolkata` (was UTC).
 
-## 15. Change log
+## 15. Version 1.2 – two companies, processes and own reports
+
+**Upgrading from 1.1** (take a backup first; needs PHP 8.1 or newer, the app now runs on Laravel 10):
+
+```bash
+composer install --no-dev
+php artisan optimize:clear
+php artisan migrate
+php artisan db:seed --class=RolePermissionSeeder   # adds pm.reports.build and pm.process.manage
+```
+
+**New installation with the ERP masters:** create an empty database for this app, fill in `DB_*` and `ERP_DB_*` in `.env`,
+set `SEED_DEMO_DATA=false`, then:
+
+```bash
+php artisan migrate --seed
+php artisan erp:sync            # copies companies, departments, designations and machines; lists what to check
+```
+
+Run it again at any time (or press *Admin → Companies & ERP Data → Copy now*; `ERP_SYNC=true` does it every night).
+Code, name, company and department follow the ERP. Capacity and category are copied only while they are empty here.
+A read-only MySQL user is enough for the ERP database.
+
+* **Companies** – picker in the top bar. Users can be limited to one company (Admin → Users); they then see only its machines, requests, work orders and reports (`BelongsToEntity`). Spare parts are shared.
+* **Requests without a machine** – building, electrical, plumbing, computer, vehicle, furniture, safety, other. Same steps, files and work orders.
+* **Department processes** – press *Start* and *Stop* on the running log, or enter a finished run with times or hours. Runs may last several days; reports share them out over the days.
+* **Standard time** – set per process (Production → Department Processes) or on the machine. *Efficiency* needs it. *Capacity used* (output ÷ machine capacity) does not.
+* **Comparison** – each machine against the period before it, plus company-wise and process-wise reports.
+* **Build a report** – choose data, columns, summary and filters; view, export to Excel / PDF, save and share. To offer another field, add one line to `ReportBuilder::datasets()`.
+* **Theme** – top menu and colours of the main ERP.
+
+## 16. Change log
+
+* **v1.2 (Dec 2026)** – see section 15.
 
 * **v1.1 (Dec 2026)** – see section 14.
 

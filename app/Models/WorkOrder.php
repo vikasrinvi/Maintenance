@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\HasAttachments;
 use App\Models\Concerns\HasHistory;
+use App\Models\Concerns\BelongsToEntity;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -12,10 +13,11 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class WorkOrder extends Model
 {
-    use SoftDeletes, HasAttachments, HasHistory;
+    use BelongsToEntity, SoftDeletes, HasAttachments, HasHistory;
 
     protected $table = 'pm_work_orders';
     protected $guarded = ['id'];
+    protected $attributes = ['subject_type' => 'machine'];
     protected $casts = [
         'planned_start'   => 'date',
         'planned_end'     => 'date',
@@ -46,7 +48,14 @@ class WorkOrder extends Model
 
     public function asset(): BelongsTo
     {
-        return $this->belongsTo(Asset::class);
+        return $this->belongsTo(Asset::class)->withDefault(function ($asset, $record) {
+            // Work that is not for a machine still has a name, so lists and reports need no special case
+            $asset->forceFill([
+                'name'       => $record->subject ?: 'General work',
+                'asset_code' => MaintenanceRequest::SUBJECTS[$record->subject_type] ?? 'Other',
+                'location'   => $record->location,
+            ]);
+        });
     }
 
     public function department(): BelongsTo

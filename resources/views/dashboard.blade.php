@@ -13,9 +13,9 @@ $q = ['from' => $from, 'to' => $to] + array_filter(['department_id' => $departme
 $canReport = auth()->user()->hasPermission('pm.reports.view');
 $kpis = [
     ['Machine efficiency', $pct($kpi['efficiency']), 'Target ' . ($target + 0) . '%', $kpi['efficiency'] === null ? '' : ($kpi['efficiency'] >= $target ? 'good' : 'bad'), 'machine-efficiency'],
+    ['Capacity used', $pct($kpi['capacity_used']), 'Output ÷ machine capacity', '', 'machine-efficiency'],
     ['Running hours', number_format($kpi['hours'], 0) . ' h', 'From the running log', '', 'running-time'],
     ['Downtime', number_format($kpi['downtime'], 1) . ' h', 'From closed work orders', '', 'downtime-register'],
-    ['Availability', $pct($kpi['availability']), 'Running ÷ (running + down)', '', 'machine-efficiency'],
     ['MTBF', $kpi['mtbf'] === null ? '–' : number_format($kpi['mtbf'], 0) . ' h', 'Between breakdowns', '', 'reliability'],
     ['MTTR', $kpi['mttr'] === null ? '–' : $kpi['mttr'] . ' h', 'Average repair time', '', 'reliability'],
     ['Request closing time', \App\Services\RequestTrackingService::human($kpi['turnaround']), 'Average, raised to closed', '', 'request-turnaround'],
@@ -63,6 +63,12 @@ $now = [
     @endforeach
 </div>
 
+@if($running->isNotEmpty() && auth()->user()->hasPermission('pm.production.view'))
+<div class="card"><div class="card-header"><span>Running now ({{ $running->count() }})</span><a href="{{ route('production.index') }}" class="small">Running log</a></div><div class="table-responsive"><table class="table mb-0">
+    <thead><tr><th>Machine</th><th>Process</th><th>Item / batch</th><th>Since</th><th class="text-end">Running for</th></tr></thead>
+    <tbody>@foreach($running->take(8) as $run)@php $m = (int) $run->started_at->diffInMinutes(now()); @endphp<tr><td>{{ $run->asset->asset_code }} – {{ $run->asset->name }}</td><td>{{ $run->process?->name ?? '-' }}</td><td class="small">{{ collect([$run->item_name, $run->batch_no])->filter()->join(' · ') ?: '-' }}</td><td class="small">{{ show_datetime($run->started_at) }}</td><td class="text-end">{{ \App\Services\RequestTrackingService::human($m) }}@if($run->capacity_hours > 0 && $m > $run->capacity_hours * 60) <span class="badge text-bg-warning">Over standard</span>@endif</td></tr>@endforeach</tbody></table></div></div>
+@endif
+
 <div class="card"><div class="card-header">Where open requests are waiting</div><div class="card-body">
     <div class="pipeline">
         @foreach($pipeline as $p)
@@ -72,13 +78,13 @@ $now = [
 </div></div>
 
 <div class="row g-3">
-    <div class="col-xl-7"><div class="card h-100"><div class="card-header">Efficiency trend by {{ $group }} (%)</div><div class="card-body chart-box">@if($trend->isEmpty())<p class="text-muted small mb-0">No machine runs recorded in this period.</p>@else<canvas id="cTrend" role="img" aria-label="Machine efficiency trend"></canvas>@endif</div></div></div>
-    <div class="col-xl-5"><div class="card h-100"><div class="card-header">Efficiency by machine, lowest first (%)</div><div class="card-body chart-box">@if($machines->isEmpty())<p class="text-muted small mb-0">Record machine runs and set rated capacity to see this.</p>@else<canvas id="cMachines" role="img" aria-label="Efficiency by machine"></canvas>@endif</div></div></div>
+    <div class="col-xl-7"><div class="card h-100"><div class="card-header">{{ $measure === 'efficiency' ? 'Efficiency' : 'Capacity used' }} trend by {{ $group }} (%)</div><div class="card-body chart-box">@if($trend->isEmpty())<p class="text-muted small mb-0">No machine runs recorded in this period.</p>@else<canvas id="cTrend" role="img" aria-label="Machine efficiency trend"></canvas>@endif</div></div></div>
+    <div class="col-xl-5"><div class="card h-100"><div class="card-header">{{ $measure === 'efficiency' ? 'Efficiency' : 'Capacity used' }} by machine, lowest first (%)</div><div class="card-body chart-box">@if($machines->isEmpty())<p class="text-muted small mb-0">Record machine runs to see this.</p>@else<canvas id="cMachines" role="img" aria-label="Efficiency by machine"></canvas>@endif</div></div></div>
 
     <div class="col-12"><div class="card"><div class="card-header"><span>Department-wise running time</span>@if($canReport)<a class="small" href="{{ route('reports.show', ['report' => 'department-efficiency'] + $q) }}">Full report</a>@endif</div><div class="table-responsive"><table class="table mb-0">
-        <thead><tr><th>Department</th><th class="text-end">Machines</th><th class="text-end">Hours run</th><th class="text-end">Downtime</th><th class="text-end">Availability</th><th style="min-width:180px">Efficiency</th></tr></thead>
+        <thead><tr><th>Department</th><th class="text-end">Machines</th><th class="text-end">Hours run</th><th class="text-end">Downtime</th><th class="text-end">Availability</th><th style="min-width:180px">{{ $measure === 'efficiency' ? 'Efficiency' : 'Capacity used' }}</th></tr></thead>
         <tbody>@forelse($byDepartment as $d)<tr><td>{{ $d['department'] }}</td><td class="text-end">{{ $d['machines'] }}</td><td class="text-end">{{ number_format($d['hours'], 1) }}</td><td class="text-end">{{ number_format($d['downtime'], 1) }}</td><td class="text-end">{{ $pct($d['availability']) }}</td>
-            <td>@if($d['efficiency'] !== null)<div class="d-flex align-items-center gap-2"><div class="meter"><span style="width:{{ min(100, $d['efficiency']) }}%"></span><i style="left:{{ min(100, $target) }}%" title="Target {{ $target + 0 }}%"></i></div><span>{{ $d['efficiency'] }}%</span></div>@else<span class="text-muted small">No running log</span>@endif</td></tr>
+            <td>@if($d[$measure] !== null)<div class="d-flex align-items-center gap-2"><div class="meter"><span style="width:{{ min(100, $d[$measure]) }}%"></span>@if($measure === 'efficiency')<i style="left:{{ min(100, $target) }}%" title="Target {{ $target + 0 }}%"></i>@endif</div><span>{{ $d[$measure] }}%</span></div>@else<span class="text-muted small">{{ $d['runs'] ? 'Capacity not set' : 'No running log' }}</span>@endif</td></tr>
         @empty<tr><td colspan="6" class="text-muted text-center py-3">No running time or downtime in this period</td></tr>@endforelse</tbody></table></div></div></div>
 
     <div class="col-xl-6"><div class="card h-100"><div class="card-header">Breakdowns per month</div><div class="card-body chart-box"><canvas id="cBreak" role="img" aria-label="Breakdowns per month"></canvas></div></div></div>
@@ -126,7 +132,7 @@ $now = [
 <script>
 (function () {
     if (!window.Chart) return;
-    Chart.defaults.font.family = 'Inter, system-ui, sans-serif';
+    Chart.defaults.font.family = 'system-ui, sans-serif';
     Chart.defaults.font.size = 11;
     Chart.defaults.color = '#5b6472';
     Chart.defaults.maintainAspectRatio = false;
@@ -139,7 +145,7 @@ $now = [
         const at = (horizontal ? chart.scales.x : chart.scales.y).getPixelForValue(target);
         c.save(); c.strokeStyle = '#5b6472'; c.setLineDash([4, 4]); c.beginPath();
         if (horizontal) { c.moveTo(at, a.top); c.lineTo(at, a.bottom); } else { c.moveTo(a.left, at); c.lineTo(a.right, at); }
-        c.stroke(); c.fillStyle = '#5b6472'; c.font = '11px Inter, sans-serif';
+        c.stroke(); c.fillStyle = '#5b6472'; c.font = '11px system-ui, sans-serif';
         c.textAlign = 'right';
         c.fillText('Target ' + target + '%', horizontal ? at - 4 : a.right, horizontal ? a.top + 9 : at + 14);
         c.restore();
@@ -162,7 +168,7 @@ $now = [
         options: { interaction: { mode: 'index', intersect: false }, plugins: { tooltip: { callbacks: { label: c => c.formattedValue + '%' } } }, scales: { y: { suggestedMin: 50, suggestedMax: 100, grid: { color: grid } }, x: { grid: { display: false } } } },
         plugins: [targetLine]
     });
-    bar('cMachines', @json($machines->pluck('name')), @json($machines->pluck('value')), true, '%', { value: { suggestedMax: 100 }, plugins: [targetLine] });
+    bar('cMachines', @json($machines->pluck('name')), @json($machines->pluck('value')), true, '%', { value: { suggestedMax: 100 }, plugins: {{ $measure === 'efficiency' ? '[targetLine]' : '[]' }} });
     bar('cBreak', @json($monthly['labels']), @json($monthly['breakdowns']), false, ' breakdown(s)');
     bar('cCost', @json($monthly['labels']), @json($monthly['costs']), false, '');
     bar('cDown', @json($downtime->keys()), @json($downtime->values()), true, ' h');

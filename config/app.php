@@ -68,6 +68,7 @@ return [
     'timezone' => env('APP_TIMEZONE', 'Asia/Kolkata'),
 
     // Installation (used by the seeders)
+    'erp_sync'       => env('ERP_SYNC', false),
     'seed_demo_data' => env('SEED_DEMO_DATA', true),
     'admin_email'    => env('ADMIN_EMAIL', 'admin@example.com'),
     'admin_password' => env('ADMIN_PASSWORD'),
@@ -127,5 +128,14 @@ return [
         'driver' => env('APP_MAINTENANCE_DRIVER', 'file'),
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
+
+    'providers' => \Illuminate\Support\ServiceProvider::defaultProviders()->merge([
+        App\Providers\AppServiceProvider::class,
+        App\Providers\AuthServiceProvider::class,
+        App\Providers\EventServiceProvider::class,
+        App\Providers\RouteServiceProvider::class,
+    ])->toArray(),
+
+    'aliases' => \Illuminate\Support\Facades\Facade::defaultAliases()->toArray(),
 
 ];

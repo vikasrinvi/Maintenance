@@ -200,7 +200,7 @@ class UpgradeTest extends TestCase
     {
         foreach (User::all() as $user) {
             $html = $this->actingAs($user)->get('/')->assertOk()->getContent();
-            preg_match_all('/<a href="([^"]+)" class="(?:nav-link|stat-card|kpi-card)/', $html, $m);
+            preg_match_all('/<a href="([^"]+)" class="(?:dropdown-item|stat-card|kpi-card)/', $html, $m);
             $this->assertNotEmpty($m[1]);
             foreach (array_unique($m[1]) as $link) {
                 $this->assertSame(200, $this->get(html_entity_decode($link))->getStatusCode(), $user->email . ' cannot open ' . $link);

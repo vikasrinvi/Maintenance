@@ -69,7 +69,7 @@ class NotificationService
     /** Tell the approvers whose limit covers the amount. If nobody's does, tell all approvers. */
     public static function notifyApprovers(MaintenanceRequest $request, string $title, string $message): void
     {
-        $approvers = self::usersWithPermission('pm.requests.approve');
+        $approvers = self::usersWithPermission('pm.requests.approve', $request->entity_id);
         $able = $approvers->filter(fn ($u) => $u->canApproveAmount($request->estimated_cost));
         self::notifyUsers($able->isNotEmpty() ? $able : $approvers, 'approval_pending', $title, $message, route('requests.show', $request), 'warning');
     }
@@ -83,13 +83,14 @@ class NotificationService
     }
 
     /** Notify every active user who holds the given permission through any role. */
-    public static function notifyPermission(string $permission, string $type, string $title, ?string $message = null, ?string $link = null, string $level = 'info', ?string $dedupeKey = null): void
+    public static function notifyPermission(string $permission, string $type, string $title, ?string $message = null, ?string $link = null, string $level = 'info', ?string $dedupeKey = null, ?int $entityId = null): void
     {
-        $users = self::usersWithPermission($permission);
+        $users = self::usersWithPermission($permission, $entityId);
         self::notifyUsers($users, $type, $title, $message, $link, $level, $dedupeKey);
     }
 
-    public static function usersWithPermission(string $permission): Collection
+    /** Only people who may see the company the record belongs to. */
+    public static function usersWithPermission(string $permission, ?int $entityId = null): Collection
     {
         $roleIds = Role::whereHas('permissions', fn ($q) => $q->where('name', $permission))
             ->orWhere('slug', 'super-admin')
@@ -97,7 +98,7 @@ class NotificationService
 
         return User::where('is_active', true)
             ->whereHas('roles', fn ($q) => $q->whereIn('pm_roles.id', $roleIds))
-            ->get();
+            ->with(['roles', 'entities'])->get()->filter(fn ($u) => $u->mayUseEntity($entityId))->values();
     }
 
     public static function markAllRead(int $userId): void

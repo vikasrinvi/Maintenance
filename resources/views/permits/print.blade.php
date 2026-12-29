@@ -3,7 +3,7 @@
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <style>body{font-size:12px;padding:20px} .box{border:1px solid #333;padding:8px;min-height:50px} h5{margin:12px 0 6px;font-size:13px;text-transform:uppercase;border-bottom:1px solid #333}</style></head>
 <body onload="window.print()">
-<div class="d-flex justify-content-between border-bottom border-2 pb-2 mb-3"><div><h3 class="mb-0">{{ setting('pm.company_name') }}</h3><div>PERMIT TO WORK – {{ \App\Models\SafetyPermit::TYPES[$permit->permit_type] ?? $permit->permit_type }}</div></div><div class="text-end"><h3 class="mb-0">{{ $permit->permit_no }}</h3><div>Status: {{ status_label($permit->status) }}</div></div></div>
+<div class="d-flex justify-content-between border-bottom border-2 pb-2 mb-3"><div><h3 class="mb-0">{{ $permit->asset->entity?->name ?? setting('pm.company_name') }}</h3><div>PERMIT TO WORK – {{ \App\Models\SafetyPermit::TYPES[$permit->permit_type] ?? $permit->permit_type }}</div></div><div class="text-end"><h3 class="mb-0">{{ $permit->permit_no }}</h3><div>Status: {{ status_label($permit->status) }}</div></div></div>
 <table class="table table-bordered table-sm">
 <tr><th width="18%">Asset</th><td>{{ $permit->asset->asset_code }} – {{ $permit->asset->name }}</td><th width="18%">Work Order</th><td>{{ $permit->workOrder?->wo_no ?? '-' }}</td></tr>
 <tr><th>Location</th><td>{{ $permit->work_location }}</td><th>Validity</th><td>{{ show_datetime($permit->valid_from) }} to {{ show_datetime($permit->valid_until) }}</td></tr>

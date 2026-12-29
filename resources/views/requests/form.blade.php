@@ -10,14 +10,25 @@
     <div class="row">
         <div class="col-lg-8">
             <div class="card">
-                <div class="card-header">Machine &amp; Problem</div>
+                <div class="card-header">What needs work?</div>
                 <div class="card-body row g-3">
-                    <div class="col-md-6"><label class="form-label required">Machine / Asset</label>
-                        <select name="asset_id" id="asset_id" class="form-select" required>
+                    @php $for = old('subject_type', $r->subject_type ?? 'machine'); @endphp
+                    <div class="col-12 d-flex flex-wrap gap-2" role="group" aria-label="Request for">
+                        @foreach(\App\Models\MaintenanceRequest::SUBJECTS as $k => $v)
+                        <input type="radio" class="btn-check" name="subject_type" value="{{ $k }}" id="for_{{ $k }}" @checked($for === $k)><label class="btn btn-outline-primary btn-sm" for="for_{{ $k }}">{{ $v }}</label>
+                        @endforeach
+                    </div>
+                    <div class="col-md-6 only-general"><label class="form-label required" for="subject">What is it?</label><input name="subject" id="subject" class="form-control" maxlength="150" value="{{ old('subject', $r->subject) }}" placeholder="e.g. Toilet door, office printer, delivery van"></div>
+                    <div class="col-md-6 only-general"><label class="form-label" for="loc">Where is it?</label><input name="location" id="loc" class="form-control" maxlength="150" value="{{ old('location', $r->location) }}" placeholder="e.g. Packing hall, first floor"></div>
+                    @if($companies->count() > 1)
+                    <div class="col-md-6 only-general"><label class="form-label required" for="ent">Company</label><select name="entity_id" id="ent" class="form-select"><option value="">Select…</option>@foreach($companies as $c)<option value="{{ $c->id }}" @selected(old('entity_id', $r->entity_id ?? app(\App\Services\EntityContext::class)->default()) == $c->id)>{{ $c->name }}</option>@endforeach</select></div>
+                    @endif
+                    <div class="col-md-6 only-machine"><label class="form-label required" for="asset_id">Machine</label>
+                        <select name="asset_id" id="asset_id" class="form-select">
                             <option value="">Select machine…</option>
                             @foreach($assets as $a)<option value="{{ $a->id }}" data-dept="{{ $a->department_id }}" @selected(old('asset_id', $r->asset_id) == $a->id)>{{ $a->asset_code }} - {{ $a->name }}</option>@endforeach
                         </select></div>
-                    <div class="col-md-6"><label class="form-label">Component (optional)</label>
+                    <div class="col-md-6 only-machine"><label class="form-label" for="component_id">Component (optional)</label>
                         <select name="component_id" id="component_id" class="form-select">
                             <option value="">Whole machine</option>
                             @foreach($assets as $a)@if($a->parent_id)<option value="{{ $a->id }}" data-parent="{{ $a->parent_id }}" @selected(old('component_id', $r->component_id) == $a->id)>{{ $a->asset_code }} - {{ $a->name }}</option>@endif @endforeach
@@ -30,12 +41,12 @@
                     <div class="col-md-4"><label class="form-label">Problem Category</label>
                         <select name="problem_category_id" class="form-select"><option value="">-</option>@foreach($problems as $p)<option value="{{ $p->id }}" @selected(old('problem_category_id', $r->problem_category_id) == $p->id)>{{ $p->name }}</option>@endforeach</select></div>
                     <div class="col-md-6"><label class="form-label">Department</label>
-                        <select name="department_id" id="department_id" class="form-select"><option value="">Same as machine</option>@foreach($departments as $d)<option value="{{ $d->id }}" @selected(old('department_id', $r->department_id) == $d->id)>{{ $d->name }}</option>@endforeach</select></div>
+                        <select name="department_id" id="department_id" class="form-select"><option value="">Select…</option>@foreach($departments as $d)<option value="{{ $d->id }}" @selected(old('department_id', $r->department_id) == $d->id)>{{ $d->name }}</option>@endforeach</select></div>
                     <div class="col-md-6"><label class="form-label">Shift</label>
                         <select name="shift_id" class="form-select"><option value="">-</option>@foreach($shifts as $s)<option value="{{ $s->id }}" @selected(old('shift_id', $r->shift_id) == $s->id)>{{ $s->name }} ({{ substr($s->start_time, 0, 5) }}–{{ substr($s->end_time, 0, 5) }})</option>@endforeach</select></div>
                     <div class="col-12"><label class="form-label required">Problem Description</label><textarea name="problem_description" class="form-control" rows="4" required placeholder="Describe what is wrong, what you observed, any noise / smell / leakage…">{{ old('problem_description', $r->problem_description) }}</textarea></div>
                     <div class="col-md-6">
-                        <div class="form-check form-switch"><input type="checkbox" name="machine_stopped" value="1" class="form-check-input" id="ms" @checked(old('machine_stopped', $r->machine_stopped))><label for="ms" class="form-check-label">Machine Stopped?</label></div>
+                        <div class="form-check form-switch only-machine"><input type="checkbox" name="machine_stopped" value="1" class="form-check-input" id="ms" @checked(old('machine_stopped', $r->machine_stopped))><label for="ms" class="form-check-label">Machine Stopped?</label></div>
                         <div class="form-check form-switch"><input type="checkbox" name="production_affected" value="1" class="form-check-input" id="pa" @checked(old('production_affected', $r->production_affected))><label for="pa" class="form-check-label">Production Affected?</label></div>
                     </div>
                     <div class="col-md-6"><label class="form-label">Remarks</label><textarea name="remarks" class="form-control" rows="2">{{ old('remarks', $r->remarks) }}</textarea></div>
@@ -68,6 +79,15 @@
         if (comp.options[comp.selectedIndex] && comp.options[comp.selectedIndex].hidden) comp.value = '';
         if (selected && selected.dataset.dept && !dept.dataset.touched) dept.value = selected.dataset.dept;
     }
+    // Machine fields or general fields, depending on what the request is for
+    function kind() {
+        var machine = document.querySelector('[name=subject_type]:checked').value === 'machine';
+        document.querySelectorAll('.only-machine').forEach(function (e) { e.hidden = !machine; });
+        document.querySelectorAll('.only-general').forEach(function (e) { e.hidden = machine; });
+        asset.required = machine; dept.required = !machine; document.getElementById('subject').required = !machine;
+        var ent = document.getElementById('ent'); if (ent) ent.required = !machine;
+    }
+    document.querySelectorAll('[name=subject_type]').forEach(function (e) { e.addEventListener('change', kind); }); kind();
     asset.addEventListener('change', sync); dept.addEventListener('change', function () { dept.dataset.touched = 1; }); sync();
 })();
 </script>

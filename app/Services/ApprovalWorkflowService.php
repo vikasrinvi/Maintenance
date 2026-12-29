@@ -49,7 +49,7 @@ class ApprovalWorkflowService
                 $request->logHistory('inspected', 'Inspection recorded. ' . ($data['remarks'] ?? ''), $from, 'assessment_pending');
                 NotificationService::notifyPermission('pm.requests.assess', 'assessment_pending',
                     'Technical assessment pending for ' . $request->request_no,
-                    $request->asset->name, route('requests.show', $request));
+                    $request->asset->name, route('requests.show', $request), entityId: $request->entity_id);
             }
 
             return $inspection;
@@ -176,7 +176,7 @@ class ApprovalWorkflowService
             $workOrder = $this->workOrders->createFromRequest($request, 'emergency');
 
             NotificationService::notifyPermission('pm.requests.approve', 'emergency',
-                'Emergency work order ' . $workOrder->wo_no . ' raised', $reason, route('work-orders.show', $workOrder), 'danger');
+                'Emergency work order ' . $workOrder->wo_no . ' raised', $reason, route('work-orders.show', $workOrder), 'danger', entityId: $request->entity_id);
         });
     }
 

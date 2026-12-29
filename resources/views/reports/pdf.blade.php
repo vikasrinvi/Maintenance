@@ -8,7 +8,7 @@ td.num { text-align: right; } tfoot td { font-weight: bold; background: #f7f7f7;
 .footer { position: fixed; bottom: 0; font-size: 8px; color: #888; }
 </style></head>
 <body>
-<h1>{{ setting('pm.company_name') }} — {{ $title }}</h1>
+<h1>{{ app(\App\Services\EntityContext::class)->label() }}: {{ $title }}</h1>
 <div class="meta">Period {{ show_date($filters['from']) }} to {{ show_date($filters['to']) }} · Generated {{ now()->format('d M Y H:i') }} by {{ auth()->user()->name }}</div>
 <table>
 <thead><tr>@foreach($columns as $label)<th>{{ $label }}</th>@endforeach</tr></thead>

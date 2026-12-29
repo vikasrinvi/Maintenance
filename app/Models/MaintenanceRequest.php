@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\HasAttachments;
 use App\Models\Concerns\HasHistory;
+use App\Models\Concerns\BelongsToEntity;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -12,10 +13,11 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class MaintenanceRequest extends Model
 {
-    use SoftDeletes, HasAttachments, HasHistory;
+    use BelongsToEntity, SoftDeletes, HasAttachments, HasHistory;
 
     protected $table = 'pm_requests';
     protected $guarded = ['id'];
+    protected $attributes = ['subject_type' => 'machine'];
     protected $casts = [
         'request_date'          => 'datetime',
         'machine_stopped'       => 'boolean',
@@ -37,6 +39,19 @@ class MaintenanceRequest extends Model
         'electrical'  => 'Electrical',
         'mechanical'  => 'Mechanical',
         'utility'     => 'Utility Maintenance',
+    ];
+
+    /** What the request is for. Everything except "machine" needs a subject instead of a machine. */
+    public const SUBJECTS = [
+        'machine'    => 'Machine',
+        'building'   => 'Building / Civil',
+        'electrical' => 'Electrical / Lighting',
+        'plumbing'   => 'Plumbing / Water',
+        'it'         => 'Computer / Network',
+        'vehicle'    => 'Vehicle',
+        'furniture'  => 'Furniture / Carpentry',
+        'safety'     => 'Safety / Fire',
+        'other'      => 'Other',
     ];
 
     public const PRIORITIES = [
@@ -113,7 +128,14 @@ class MaintenanceRequest extends Model
 
     public function asset(): BelongsTo
     {
-        return $this->belongsTo(Asset::class);
+        return $this->belongsTo(Asset::class)->withDefault(function ($asset, $record) {
+            // Work that is not for a machine still has a name, so lists and reports need no special case
+            $asset->forceFill([
+                'name'       => $record->subject ?: 'General work',
+                'asset_code' => MaintenanceRequest::SUBJECTS[$record->subject_type] ?? 'Other',
+                'location'   => $record->location,
+            ]);
+        });
     }
 
     public function component(): BelongsTo

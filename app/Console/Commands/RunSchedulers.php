@@ -41,7 +41,7 @@ class RunSchedulers extends Command
             $this->info("PM: {$created} work order(s) generated.");
 
             \App\Models\PmPlan::with('asset')->where('is_active', true)->get()->filter->isOverdue()->each(function ($plan) use ($week) {
-                NotificationService::notifyPermission('pm.pm.manage', 'pm_overdue', 'PM overdue: ' . $plan->name, $plan->asset->name . ' due ' . show_date($plan->next_due_date), route('pm.plans.show', $plan), 'danger', 'pm_overdue:' . $plan->id . ':' . $week);
+                NotificationService::notifyPermission('pm.pm.manage', 'pm_overdue', 'PM overdue: ' . $plan->name, $plan->asset->name . ' due ' . show_date($plan->next_due_date), route('pm.plans.show', $plan), 'danger', 'pm_overdue:' . $plan->id . ':' . $week, entityId: $plan->asset->entity_id);
             });
         }
 
@@ -51,7 +51,7 @@ class RunSchedulers extends Command
             foreach ($overdue as $wo) {
                 $key = 'wo_overdue:' . $wo->id . ':' . now()->format('Ymd');
                 NotificationService::notifyUser($wo->assigned_to, 'work_order_overdue', 'Work order ' . $wo->wo_no . ' is overdue', $wo->asset->name . ' planned end ' . show_date($wo->planned_end), route('work-orders.show', $wo), 'danger', $key);
-                NotificationService::notifyPermission('pm.workorders.assign', 'work_order_overdue', 'Work order ' . $wo->wo_no . ' is overdue', $wo->asset->name, route('work-orders.show', $wo), 'danger', $key);
+                NotificationService::notifyPermission('pm.workorders.assign', 'work_order_overdue', 'Work order ' . $wo->wo_no . ' is overdue', $wo->asset->name, route('work-orders.show', $wo), 'danger', $key, entityId: $wo->entity_id);
             }
             $this->info('Work orders: ' . $overdue->count() . ' overdue.');
         }
@@ -108,7 +108,7 @@ class RunSchedulers extends Command
             NotificationService::notifyPermission('pm.requests.escalation', 'escalation',
                 'ESCALATION: ' . $r->request_no . ' waiting ' . $waiting,
                 $r->asset->name . ' - ' . (MaintenanceRequest::STATUSES[$r->status] ?? $r->status) . '. Pending with: ' . RequestTrackingService::pendingWith($r),
-                route('requests.show', $r), 'danger', 'escalation:' . $r->id . ':' . $r->stage_changed_at->timestamp);
+                route('requests.show', $r), 'danger', 'escalation:' . $r->id . ':' . $r->stage_changed_at->timestamp, entityId: $r->entity_id);
         }
         return $late->count();
     }

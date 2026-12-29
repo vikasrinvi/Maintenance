@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\HasAttachments;
 use App\Models\Concerns\HasHistory;
+use App\Models\Concerns\BelongsToEntity;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Asset extends Model
 {
-    use SoftDeletes, HasAttachments, HasHistory;
+    use BelongsToEntity, SoftDeletes, HasAttachments, HasHistory;
 
     protected $table = 'pm_assets';
     protected $guarded = ['id'];
@@ -79,7 +80,7 @@ class Asset extends Model
 
     public function capacityLogs(): HasMany
     {
-        return $this->hasMany(CapacityLog::class)->latest('log_date');
+        return $this->hasMany(CapacityLog::class)->where('is_running', false)->latest('log_date');
     }
 
     public function requests(): HasMany
@@ -140,7 +141,7 @@ class Asset extends Model
      */
     public function refreshWorkflowStatus(string $reason): void
     {
-        if (!in_array($this->status, ['breakdown', 'under_maintenance'])) {
+        if (!$this->exists || !in_array($this->status, ['breakdown', 'under_maintenance'])) {
             return;
         }
         $openWork = $this->workOrders()->whereNotIn('status', ['closed', 'cancelled'])->where('source', '!=', 'preventive')->exists();

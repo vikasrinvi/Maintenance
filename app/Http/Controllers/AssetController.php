@@ -207,6 +207,7 @@ class AssetController extends Controller
     protected function formData(): array
     {
         return [
+            'companies'   => app(\App\Services\EntityContext::class)->options(),
             'categories'  => Category::ofType('asset')->get(),
             'departments' => Department::orderBy('name')->get(),
             'plants'      => Plant::orderBy('name')->get(),

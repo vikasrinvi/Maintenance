@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasHistory;
+use App\Models\Concerns\BelongsToEntity;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -11,7 +12,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PmPlan extends Model
 {
-    use SoftDeletes, HasHistory;
+    use BelongsToEntity, SoftDeletes, HasHistory;
 
     protected $table = 'pm_plans';
     protected $guarded = ['id'];
@@ -109,5 +110,10 @@ class PmPlan extends Model
     public function isOverdue(): bool
     {
         return $this->dueReason() !== null;
+    }
+
+    public function entityThrough(): ?array
+    {
+        return ['asset_id', 'pm_assets'];
     }
 }

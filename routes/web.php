@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\AuditController;
 use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\DepartmentController;
+use App\Http\Controllers\Admin\ErpController;
 use App\Http\Controllers\Admin\ImportController;
 use App\Http\Controllers\Admin\LogTypeController;
 use App\Http\Controllers\Admin\PlantController;
@@ -20,13 +21,16 @@ use App\Http\Controllers\Auth\ProfileController;
 use App\Http\Controllers\CalibrationController;
 use App\Http\Controllers\ChecklistController;
 use App\Http\Controllers\ComplianceController;
+use App\Http\Controllers\CustomReportController;
 use App\Http\Controllers\DailyLogController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\EntitySwitchController;
 use App\Http\Controllers\MaintenanceRequestController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PmCalendarController;
 use App\Http\Controllers\PmPlanController;
 use App\Http\Controllers\PmScheduleController;
+use App\Http\Controllers\ProcessController;
 use App\Http\Controllers\ProductionLogController;
 use App\Http\Controllers\PurchaseRequestController;
 use App\Http\Controllers\ReportController;
@@ -64,6 +68,8 @@ Route::middleware('auth')->group(function () {
 
     Route::get('profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('profile', [ProfileController::class, 'update'])->name('profile.update');
+
+    Route::post('entity', EntitySwitchController::class)->name('entity.switch');
 
     // Notifications (every logged in user)
     Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');
@@ -154,9 +160,18 @@ Route::middleware('auth')->group(function () {
     Route::get('production', [ProductionLogController::class, 'index'])->name('production.index')->middleware('permission:pm.production.view');
     Route::middleware('permission:pm.production.manage')->group(function () {
         Route::post('production', [ProductionLogController::class, 'store'])->name('production.store');
+        Route::post('production/start', [ProductionLogController::class, 'start'])->name('production.start');
+        Route::post('production/{run}/stop', [ProductionLogController::class, 'stop'])->name('production.stop');
         Route::get('production/{run}/edit', [ProductionLogController::class, 'edit'])->name('production.edit');
         Route::put('production/{run}', [ProductionLogController::class, 'update'])->name('production.update');
         Route::delete('production/{run}', [ProductionLogController::class, 'destroy'])->name('production.destroy');
+    });
+
+    Route::middleware('permission:pm.process.manage')->group(function () {
+        Route::get('processes', [ProcessController::class, 'index'])->name('processes.index');
+        Route::post('processes', [ProcessController::class, 'store'])->name('processes.store');
+        Route::get('processes/{process}/edit', [ProcessController::class, 'edit'])->name('processes.edit');
+        Route::put('processes/{process}', [ProcessController::class, 'update'])->name('processes.update');
     });
 
     // ------------------------------------------------------------------ Preventive maintenance
@@ -308,6 +323,12 @@ Route::middleware('auth')->group(function () {
     // ------------------------------------------------------------------ Reports
     Route::middleware('permission:pm.reports.view')->prefix('reports')->name('reports.')->group(function () {
         Route::get('/', [ReportController::class, 'index'])->name('index');
+        Route::get('custom/{customReport}', [CustomReportController::class, 'view'])->name('custom.view');
+        Route::middleware('permission:pm.reports.build')->group(function () {
+            Route::get('build', [CustomReportController::class, 'build'])->name('build');
+            Route::post('build', [CustomReportController::class, 'store'])->name('custom.store');
+            Route::delete('custom/{customReport}', [CustomReportController::class, 'destroy'])->name('custom.destroy');
+        });
         Route::get('{report}', [ReportController::class, 'show'])->name('show')->where('report', '[a-z\-]+');
     });
 
@@ -325,6 +346,9 @@ Route::middleware('auth')->group(function () {
             Route::resource('shifts', ShiftController::class)->except(['show']);
             Route::resource('teams', TeamController::class)->except(['show']);
             Route::resource('log-types', LogTypeController::class)->except(['show']);
+            Route::get('erp', [ErpController::class, 'index'])->name('erp.index');
+            Route::post('erp/sync', [ErpController::class, 'sync'])->name('erp.sync');
+            Route::post('erp/companies', [ErpController::class, 'storeEntity'])->name('erp.companies.store');
             Route::get('settings', [SettingController::class, 'edit'])->name('settings.edit');
             Route::put('settings', [SettingController::class, 'update'])->name('settings.update');
         });

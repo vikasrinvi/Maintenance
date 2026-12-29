@@ -12,7 +12,7 @@
             <div class="col-md-6"><label class="form-label required">Email (login)</label><input type="email" name="email" class="form-control" value="{{ old('email', $user->email) }}" required></div>
             <div class="col-md-6"><label class="form-label {{ $user->exists ? '' : 'required' }}">Password</label><input type="password" name="password" class="form-control" {{ $user->exists ? 'placeholder=Leave blank to keep' : 'required' }}></div>
             <div class="col-md-4"><label class="form-label">Department</label><select name="department_id" class="form-select"><option value="">-</option>@foreach($departments as $d)<option value="{{ $d->id }}" @selected(old('department_id', $user->department_id) == $d->id)>{{ $d->name }}</option>@endforeach</select></div>
-            <div class="col-md-4"><label class="form-label">Designation</label><input name="designation" class="form-control" value="{{ old('designation', $user->designation) }}"></div>
+            <div class="col-md-4"><label class="form-label">Designation</label><input name="designation" class="form-control" list="desigs" value="{{ old('designation', $user->designation) }}"><datalist id="desigs">@foreach($designations as $d)<option value="{{ $d }}">@endforeach</datalist></div>
             <div class="col-md-4"><label class="form-label">Phone</label><input name="phone" class="form-control" value="{{ old('phone', $user->phone) }}"></div>
             <div class="col-md-6"><label class="form-label">Maintenance Teams</label><select name="teams[]" class="form-select" multiple size="3">@foreach($teams as $t)<option value="{{ $t->id }}" @selected(in_array($t->id, old('teams', $user->exists ? $user->teams->pluck('id')->all() : [])))>{{ $t->name }}</option>@endforeach</select></div>
             <div class="col-md-6 d-flex align-items-end"><div class="form-check form-switch"><input type="checkbox" name="is_active" value="1" class="form-check-input" id="act" @checked(old('is_active', $user->is_active ?? true))><label class="form-check-label" for="act">Active (can log in)</label></div></div>
@@ -25,6 +25,13 @@
             <div class="form-check mb-1"><input type="checkbox" name="roles[]" value="{{ $r->id }}" class="form-check-input" id="role{{ $r->id }}" @checked(in_array($r->id, $userRoles))><label class="form-check-label" for="role{{ $r->id }}"><strong>{{ $r->name }}</strong> <span class="text-muted small">— {{ $r->description }}</span></label></div>
             @endforeach
         </div></div>
+        @if($entities->count() > 1)
+        <div class="card"><div class="card-header">Companies</div><div class="card-body">
+            @php $userEntities = old('entities', $user->exists ? $user->entities->pluck('id')->all() : []); @endphp
+            @foreach($entities as $e)<div class="form-check"><input type="checkbox" name="entities[]" value="{{ $e->id }}" class="form-check-input" id="ent{{ $e->id }}" @checked(in_array($e->id, $userEntities))><label class="form-check-label" for="ent{{ $e->id }}">{{ $e->name }}</label></div>@endforeach
+            <div class="form-text">The user sees only the ticked companies. Nothing ticked = all companies.</div>
+        </div></div>
+        @endif
         <div class="card"><div class="card-body d-grid gap-2"><button class="btn btn-primary"><i class="bi bi-save me-1"></i> Save User</button><a href="{{ route('admin.users.index') }}" class="btn btn-light">Cancel</a></div></div>
     </div></div>
 </form>

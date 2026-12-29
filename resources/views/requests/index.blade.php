@@ -13,8 +13,10 @@
     <div class="col-md-2"><select name="department_id" class="form-select" data-autosubmit><option value="">All departments</option>@foreach($departments as $d)<option value="{{ $d->id }}" @selected(request('department_id') == $d->id)>{{ $d->name }}</option>@endforeach</select></div>
     <div class="col-md-1"><input type="date" name="from" value="{{ request('from') }}" class="form-control" title="From"></div>
     <div class="col-md-1 d-flex gap-1"><button class="btn btn-primary w-100"><i class="bi bi-search"></i></button><a href="{{ route('requests.index') }}" class="btn btn-light"><i class="bi bi-x"></i></a></div>
-    <div class="col-12 d-flex gap-3 small">
+    <div class="col-12 d-flex flex-wrap gap-3 small">
         <a href="{{ route('requests.index', ['open' => 1]) }}" class="{{ request('open') ? 'fw-bold' : '' }}">Open</a>
+        <a href="{{ route('requests.index', ['subject_type' => 'machine', 'open' => 1]) }}" class="{{ request('subject_type') === 'machine' ? 'fw-bold' : '' }}">Machine</a>
+        <a href="{{ route('requests.index', ['subject_type' => 'general', 'open' => 1]) }}" class="{{ request('subject_type') === 'general' ? 'fw-bold' : '' }}">Not machine</a>
         <a href="{{ route('requests.index', ['mine' => 1]) }}" class="{{ request('mine') ? 'fw-bold' : '' }}">My requests</a>
         @can('pm.requests.inspect')<a href="{{ route('requests.index', ['status' => 'submitted']) }}">Inspection pending</a>@endcan
         @can('pm.requests.assess')<a href="{{ route('requests.index', ['status' => 'assessment_pending']) }}">Assessment pending</a>@endcan
@@ -25,7 +27,7 @@
 <div class="card">
     <div class="table-responsive">
         <table class="table table-hover mb-0">
-            <thead><tr><th>Request</th><th>Date</th><th>Asset</th><th>Type</th><th>Priority</th><th>Problem</th><th>Requested By</th><th>Status</th><th>Pending with</th><th></th></tr></thead>
+            <thead><tr><th>Request</th><th>Date</th><th>Machine / Subject</th><th>Type</th><th>Priority</th><th>Problem</th><th>Requested By</th><th>Status</th><th>Pending with</th><th></th></tr></thead>
             <tbody>
             @forelse($requests as $r)
             <tr class="row-{{ $r->priority }}">

@@ -24,6 +24,10 @@ class WorkOrderService
             'wo_no'           => DocumentNumberService::next('work_order'),
             'request_id'      => $request->id,
             'asset_id'        => $request->asset_id,
+            'entity_id'       => $request->entity_id,
+            'subject_type'    => $request->subject_type,
+            'subject'         => $request->subject,
+            'location'        => $request->location,
             'department_id'   => $request->department_id,
             'source'          => $source,
             'work_type'       => $request->request_type,
@@ -45,7 +49,7 @@ class WorkOrderService
         $this->updateAssetStatus($workOrder, 'under_maintenance');
 
         NotificationService::notifyPermission('pm.workorders.assign', 'work_order_new',
-            'Work order ' . $workOrder->wo_no . ' needs assignment', $workOrder->asset->name, route('work-orders.show', $workOrder));
+            'Work order ' . $workOrder->wo_no . ' needs assignment', $workOrder->asset->name, route('work-orders.show', $workOrder), entityId: $workOrder->entity_id);
 
         return $workOrder;
     }
@@ -70,6 +74,7 @@ class WorkOrderService
         $workOrder = WorkOrder::create([
             'wo_no'          => DocumentNumberService::next('work_order'),
             'asset_id'       => $plan->component_id ?: $plan->asset_id,
+            'entity_id'      => $plan->asset->entity_id,
             'department_id'  => $plan->asset->department_id,
             'source'         => 'preventive',
             'work_type'      => 'preventive',
@@ -91,7 +96,7 @@ class WorkOrderService
                 'PM work order ' . $workOrder->wo_no . ' assigned to you', $plan->name, route('work-orders.show', $workOrder));
         } else {
             NotificationService::notifyPermission('pm.workorders.assign', 'work_order_new',
-                'PM work order ' . $workOrder->wo_no . ' needs assignment', $plan->name, route('work-orders.show', $workOrder));
+                'PM work order ' . $workOrder->wo_no . ' needs assignment', $plan->name, route('work-orders.show', $workOrder), entityId: $workOrder->entity_id);
         }
 
         return $workOrder;
@@ -101,6 +106,8 @@ class WorkOrderService
     public function createManual(array $data): WorkOrder
     {
         return DB::transaction(function () use ($data) {
+            $asset = !empty($data['asset_id']) ? \App\Models\Asset::findOrFail($data['asset_id']) : null;
+            $data['entity_id'] = $asset?->entity_id ?? $data['entity_id'] ?? null;
             $workOrder = WorkOrder::create(array_merge($data, [
                 'wo_no'      => DocumentNumberService::next('work_order'),
                 'source'     => 'manual',
@@ -188,7 +195,7 @@ class WorkOrderService
             $this->moveRequest($workOrder, 'verification_pending', 'work_completed', $workOrder->work_performed ?: 'Work completed');
 
             NotificationService::notifyPermission('pm.workorders.verify', 'work_order_verify',
-                'Work order ' . $workOrder->wo_no . ' needs verification', $workOrder->asset->name, route('work-orders.show', $workOrder), 'warning');
+                'Work order ' . $workOrder->wo_no . ' needs verification', $workOrder->asset->name, route('work-orders.show', $workOrder), 'warning', entityId: $workOrder->entity_id);
         });
     }
 
@@ -283,7 +290,7 @@ class WorkOrderService
     protected function updateAssetStatus(WorkOrder $workOrder, string $status): void
     {
         $asset = $workOrder->asset;
-        if ($asset && $asset->status !== $status && $asset->status !== 'decommissioned') {
+        if ($asset?->exists && $asset->status !== $status && $asset->status !== 'decommissioned') {
             $asset->logHistory('status_changed', 'By work order ' . $workOrder->wo_no, $asset->status, $status);
             $asset->update(['status' => $status]);
         }

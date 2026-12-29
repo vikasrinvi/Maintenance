@@ -45,6 +45,7 @@ class RolePermissionSeeder extends Seeder
             ],
             'production' => [
                 'pm.production.view'   => 'View machine running log & efficiency',
+                'pm.process.manage'    => 'Manage department processes and standard times',
                 'pm.production.manage' => 'Record / correct machine running log',
             ],
             'workorders' => [
@@ -90,7 +91,8 @@ class RolePermissionSeeder extends Seeder
                 'pm.compliance.manage' => 'Manage compliance & calibration',
             ],
             'reports' => [
-                'pm.reports.view' => 'View & export reports',
+                'pm.reports.view'  => 'View & export reports',
+                'pm.reports.build' => 'Build and save own reports',
             ],
             'admin' => [
                 'pm.users.manage'    => 'Manage users',
@@ -114,7 +116,7 @@ class RolePermissionSeeder extends Seeder
             'employee' => ['Employee / Requester', 'Raise and view own requests',
                 ['pm.dashboard.view', 'pm.assets.view', 'pm.requests.view', 'pm.requests.create']],
             'department-head' => ['Department Head', 'Requests, running time and efficiency of own department',
-                ['pm.dashboard.view', 'pm.dashboard.analytics', 'pm.assets.view', 'pm.requests.view', 'pm.requests.view_department', 'pm.requests.create', 'pm.production.view', 'pm.production.manage']],
+                ['pm.dashboard.view', 'pm.dashboard.analytics', 'pm.assets.view', 'pm.requests.view', 'pm.requests.view_department', 'pm.requests.create', 'pm.production.view', 'pm.production.manage', 'pm.process.manage']],
             'maintenance-inspector' => ['Maintenance Inspector', 'Inspect maintenance requests',
                 ['pm.dashboard.view', 'pm.assets.view', 'pm.requests.view', 'pm.requests.create', 'pm.requests.inspect', 'pm.workorders.view']],
             'technical-expert' => ['Technical Expert', 'Technical assessment of requests',
@@ -122,12 +124,12 @@ class RolePermissionSeeder extends Seeder
             'maintenance-supervisor' => ['Maintenance Supervisor', 'Assign and manage work orders',
                 array_merge($view, ['pm.assets.create', 'pm.assets.edit', 'pm.assets.readings', 'pm.requests.create', 'pm.requests.manage',
                     'pm.workorders.create', 'pm.workorders.assign', 'pm.workorders.execute', 'pm.workorders.verify', 'pm.workorders.cancel',
-                    'pm.requests.escalation', 'pm.production.manage', 'pm.pm.manage', 'pm.pm.execute', 'pm.safety.manage', 'pm.handover.manage', 'pm.purchase.manage', 'pm.reports.view'])],
+                    'pm.requests.escalation', 'pm.production.manage', 'pm.process.manage', 'pm.reports.build', 'pm.pm.manage', 'pm.pm.execute', 'pm.safety.manage', 'pm.handover.manage', 'pm.purchase.manage', 'pm.reports.view'])],
             'technician' => ['Technician', 'Execute assigned maintenance',
                 ['pm.dashboard.view', 'pm.assets.view', 'pm.assets.readings', 'pm.requests.view', 'pm.requests.create', 'pm.workorders.view',
                  'pm.workorders.execute', 'pm.pm.view', 'pm.pm.execute', 'pm.safety.view', 'pm.safety.manage', 'pm.stock.view', 'pm.handover.view', 'pm.handover.manage']],
             'budget-approver' => ['Budget / Admin Approver', 'Approve or reject expenditure',
-                ['pm.dashboard.view', 'pm.dashboard.analytics', 'pm.production.view', 'pm.assets.view', 'pm.requests.view', 'pm.requests.approve', 'pm.requests.emergency', 'pm.workorders.view', 'pm.purchase.view', 'pm.purchase.manage', 'pm.reports.view']],
+                ['pm.dashboard.view', 'pm.dashboard.analytics', 'pm.production.view', 'pm.assets.view', 'pm.requests.view', 'pm.requests.approve', 'pm.requests.emergency', 'pm.workorders.view', 'pm.purchase.view', 'pm.purchase.manage', 'pm.reports.view', 'pm.reports.build']],
             'safety-officer' => ['Safety Officer', 'PTW and LOTO control',
                 ['pm.dashboard.view', 'pm.assets.view', 'pm.workorders.view', 'pm.safety.view', 'pm.safety.manage', 'pm.safety.approve']],
             'store-manager' => ['Store Manager', 'Spare stock and material issue',
@@ -140,7 +142,7 @@ class RolePermissionSeeder extends Seeder
             'maintenance-manager' => ['Maintenance Manager', 'Overall maintenance supervision',
                 ['*except-admin*']],
             'management' => ['Management', 'Dashboard and reports',
-                array_merge($view, ['pm.reports.view'])],
+                array_merge($view, ['pm.reports.view', 'pm.reports.build'])],
             'system-administrator' => ['System Administrator', 'Configuration and access control',
                 ['pm.dashboard.view', 'pm.users.manage', 'pm.roles.manage', 'pm.settings.manage', 'pm.audit.view', 'pm.import.manage', 'pm.vendors.manage']],
         ];

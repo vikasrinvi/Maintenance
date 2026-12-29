@@ -35,7 +35,7 @@ class SmokeRoutesTest extends TestCase
             '/amc', '/amc/create', '/amc/1', '/amc/1/edit', '/vendors', '/vendors/create', '/vendors/1', '/vendors/1/edit',
             '/compliances', '/compliances/create', '/compliances/1', '/compliances/1/edit',
             '/calibrations', '/calibrations/create', '/calibrations/1', '/calibrations/1/edit',
-            '/reports', '/production', '/production/1/edit', '/pm/calendar', '/pm/calendar?month=2026-02', '/admin/import', '/admin/import/template/machines',
+            '/reports', '/production', '/production/1/edit', '/processes', '/admin/erp', '/reports/build', '/requests/create?subject_type=building', '/requests?subject_type=general', '/pm/calendar', '/pm/calendar?month=2026-02', '/admin/import', '/admin/import/template/machines',
             '/?from=2026-01-01&to=2026-01-20', '/?department_id=1',
             '/reports/machine-efficiency?group=day', '/reports/machine-efficiency?group=shift', '/reports/department-efficiency?group=week', '/reports/reliability?department_id=2',
             '/admin/users', '/admin/users/create', '/admin/users/2/edit', '/admin/roles', '/admin/roles/create', '/admin/roles/2/edit',

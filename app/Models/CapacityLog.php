@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToEntity;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -14,13 +15,33 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class CapacityLog extends Model
 {
+    use BelongsToEntity;
+
     protected $table = 'pm_capacity_logs';
     protected $guarded = ['id'];
-    protected $casts = ['log_date' => 'date', 'started_at' => 'datetime', 'stopped_at' => 'datetime'];
+    protected $casts = ['log_date' => 'date', 'started_at' => 'datetime', 'stopped_at' => 'datetime', 'is_running' => 'boolean'];
 
     public function asset(): BelongsTo
     {
         return $this->belongsTo(Asset::class)->withTrashed();
+    }
+
+    /** Part of the run this copy stands for; see EfficiencyService::shareOut(). */
+    public float $share = 1.0;
+
+    public const STOP_REASONS = [
+        'completed'    => 'Batch completed',
+        'shift_end'    => 'Shift ended',
+        'breakdown'    => 'Machine breakdown',
+        'power_cut'    => 'Power cut',
+        'no_material'  => 'Material not available',
+        'cleaning'     => 'Cleaning',
+        'other'        => 'Other',
+    ];
+
+    public function process(): BelongsTo
+    {
+        return $this->belongsTo(Process::class);
     }
 
     public function shift(): BelongsTo
@@ -60,5 +81,10 @@ class CapacityLog extends Model
             return null;
         }
         return round($this->output_quantity / $expected * 100, 1);
+    }
+
+    public function entityThrough(): ?array
+    {
+        return ['asset_id', 'pm_assets'];
     }
 }

@@ -14,7 +14,7 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        $this->app->scoped(\App\Services\EntityContext::class);
     }
 
     public function boot(): void
@@ -29,7 +29,7 @@ class AppServiceProvider extends ServiceProvider
          */
         foreach (['asset', 'maintenanceRequest', 'workOrder', 'task', 'plan', 'schedule', 'log', 'checklist', 'permit', 'loto',
                   'spare', 'purchaseRequest', 'dailyLog', 'handover', 'amc', 'visit', 'vendor', 'compliance', 'calibration',
-                  'user', 'role', 'plant', 'department', 'category', 'shift', 'team', 'log_type', 'notification', 'attachment', 'bom', 'run'] as $param) {
+                  'user', 'role', 'plant', 'department', 'category', 'shift', 'team', 'log_type', 'notification', 'attachment', 'bom', 'run', 'process', 'entity', 'customReport'] as $param) {
             Route::pattern($param, '[0-9]+');
         }
 

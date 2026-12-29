@@ -5,6 +5,8 @@ namespace App\Services\Import;
 use App\Models\Asset;
 use App\Models\Category;
 use App\Models\Department;
+use App\Models\Entity;
+use App\Models\Process;
 use App\Models\Shift;
 use App\Models\Spare;
 use App\Models\StockTransaction;
@@ -31,6 +33,7 @@ class ImportService
             'department'     => ['Department', 'Production'],
             'parent_code'    => ['Parent Code', 'LINE-01'],
             'location'       => ['Location', 'Shop Floor A'],
+            'company'        => ['Company', ''],
             'machine_number' => ['Machine No', 'M-104'],
             'manufacturer'   => ['Manufacturer', ''],
             'model_number'   => ['Model', ''],
@@ -55,8 +58,13 @@ class ImportService
         'runs' => ['Machine running log', 'Give start and stop time, or only the hours run. Runs are always added, so do not upload the same file twice.', [
             'asset_code'      => ['Machine Code*', 'GRD-01'],
             'log_date'        => ['Date*', '2026-12-01'],
+            'process'         => ['Process', ''],
+            'job_no'          => ['Job No', ''],
+            'batch_no'        => ['Batch No', 'B01'],
+            'item_name'       => ['Item', ''],
             'shift'           => ['Shift', 'Shift A'],
             'start_time'      => ['Start Time', '06:00'],
+            'stop_date'       => ['Stop Date', ''],
             'stop_time'       => ['Stop Time', '14:00'],
             'hours_run'       => ['Hours Run', ''],
             'output_quantity' => ['Output*', '190'],
@@ -137,10 +145,11 @@ class ImportService
             'asset_code' => 'required|max:50', 'name' => 'required|max:150', 'location' => 'nullable|max:150', 'machine_number' => 'nullable|max:50',
             'manufacturer' => 'nullable|max:150', 'model_number' => 'nullable|max:100', 'serial_number' => 'nullable|max:100',
             'criticality' => 'nullable|in:critical,high,medium,low', 'rated_capacity' => 'nullable|numeric|min:0', 'capacity_unit' => 'nullable|max:20',
-            'capacity_hours' => 'nullable|numeric|min:0.1|max:24', 'current_running_hours' => 'nullable|numeric|min:0',
+            'capacity_hours' => 'nullable|numeric|min:0.1|max:9999', 'current_running_hours' => 'nullable|numeric|min:0',
         ]);
         $data['category_id'] = $this->find('Category', $r['category'], fn ($v) => Category::firstOrCreate(['type' => 'asset', 'name' => $v])->id);
         $data['department_id'] = $this->find('Department', $r['department'], fn ($v) => Department::where('name', $v)->orWhere('code', $v)->value('id'));
+        $data['entity_id'] = $this->find('Company', $r['company'], fn ($v) => Entity::where('code', $v)->orWhere('name', $v)->orWhere('short_name', $v)->value('id'));
         $data['parent_id'] = $this->find('Parent machine', $r['parent_code'], fn ($v) => Asset::where('asset_code', $v)->value('id'));
 
         $asset = Asset::withTrashed()->where('asset_code', $data['asset_code'])->first();
@@ -192,7 +201,13 @@ class ImportService
     protected function saveRuns(array $r): bool
     {
         $assetId = $this->find('Machine', $r['asset_code'] ?? '', fn ($v) => Asset::where('asset_code', $v)->value('id'));
+        $department = Asset::whereKey($assetId)->value('department_id');
         $data = [
+            'process_id'      => $this->find('Process', $r['process'], fn ($v) => Process::where('name', $v)->orderByRaw('department_id = ? DESC', [$department])->value('id')),
+            'job_no'          => $r['job_no'],
+            'batch_no'        => $r['batch_no'],
+            'item_name'       => $r['item_name'],
+            'stop_date'       => $this->date($r['stop_date']),
             'log_date'        => $this->date($r['log_date']),
             'shift_id'        => $this->find('Shift', $r['shift'], fn ($v) => Shift::where('name', $v)->value('id')),
             'start_time'      => $this->time($r['start_time']),

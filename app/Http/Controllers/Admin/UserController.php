@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Department;
+use App\Models\Designation;
+use App\Models\Entity;
 use App\Models\Role;
 use App\Models\Team;
 use App\Models\User;
@@ -34,13 +36,14 @@ class UserController extends Controller
         $user = User::create($data);
         $this->syncRoles($user, $request->input('roles', []));
         $user->teams()->sync($request->input('teams', []));
+        $this->syncEntities($user, $request->input('entities', []));
         flash_toast('success', 'User created.');
         return redirect()->route('admin.users.index');
     }
 
     public function edit(User $user)
     {
-        $user->load(['roles', 'teams']);
+        $user->load(['roles', 'teams', 'entities']);
         return view('admin.users.form', compact('user') + $this->formData());
     }
 
@@ -54,6 +57,7 @@ class UserController extends Controller
         $user->update($data);
         $this->syncRoles($user, $request->input('roles', []));
         $user->teams()->sync($request->input('teams', []));
+        $this->syncEntities($user, $request->input('entities', []));
         flash_toast('success', 'User updated.');
         return redirect()->route('admin.users.index');
     }
@@ -94,6 +98,16 @@ class UserController extends Controller
             'Only a Super Admin can manage Super Admin accounts.');
     }
 
+    /** Nothing ticked = all companies. Someone limited to one company cannot hand out more than that. */
+    protected function syncEntities(User $user, array $ids): void
+    {
+        $own = auth()->user()->isSuperAdmin() ? [] : auth()->user()->entities->modelKeys();
+        if ($own) {
+            $ids = array_intersect($ids, $own) ?: $own;
+        }
+        $user->entities()->sync($ids);
+    }
+
     protected function syncRoles(User $user, array $roles): void
     {
         $before = $user->roles()->pluck('name')->sort()->join(', ');
@@ -118,14 +132,16 @@ class UserController extends Controller
             'roles.*'       => 'exists:pm_roles,id',
             'teams'         => 'nullable|array',
             'teams.*'       => 'exists:pm_teams,id',
+            'entities'      => 'nullable|array',
+            'entities.*'    => 'exists:pm_entities,id',
         ]);
         $data['is_active'] = $request->boolean('is_active', true);
-        unset($data['roles'], $data['teams']);
+        unset($data['roles'], $data['teams'], $data['entities']);
         return $data;
     }
 
     protected function formData(): array
     {
-        return ['roles' => Role::orderBy('name')->get(), 'departments' => Department::orderBy('name')->get(), 'teams' => Team::orderBy('name')->get()];
+        return ['roles' => Role::orderBy('name')->get(), 'departments' => Department::orderBy('name')->get(), 'teams' => Team::orderBy('name')->get(), 'entities' => Entity::orderBy('name')->get(), 'designations' => Designation::orderBy('name')->pluck('name')];
     }
 }

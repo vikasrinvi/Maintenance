@@ -22,7 +22,7 @@ class MasterDataSeeder extends Seeder
     {
         // ---------------- Settings
         $settings = [
-            ['pm.company_name', 'Demo Industries Pvt. Ltd.', 'Company name', 'general'],
+            ['pm.company_name', config('app.seed_demo_data') ? 'Demo Industries Pvt. Ltd.' : config('app.name'), 'Company name', 'general'],
             ['pm.currency_symbol', '₹', 'Currency symbol', 'general'],
             ['pm.due_soon_days', '30', 'Days before due date to show "due soon" alerts', 'alerts'],
             ['pm.pm_lookahead_days', '3', 'Days ahead to generate PM work orders', 'alerts'],
@@ -39,20 +39,9 @@ class MasterDataSeeder extends Seeder
             Setting::firstOrCreate(['key' => $key], ['value' => $value, 'label' => $label, 'group' => $group]);
         }
 
-        // ---------------- Plant & departments
-        $plant = Plant::firstOrCreate(['code' => 'PLANT-1'], ['name' => 'Main Factory', 'location' => 'Industrial Area, Phase 2']);
-
-        $departments = [
-            ['PROD', 'Production'],
-            ['UTIL', 'Utilities'],
-            ['ELEC', 'Electrical'],
-            ['MECH', 'Mechanical Maintenance'],
-            ['STORE', 'Stores'],
-            ['QA', 'Quality & Compliance'],
-            ['ADMIN', 'Administration'],
-        ];
-        foreach ($departments as [$code, $name]) {
-            Department::firstOrCreate(['code' => $code], ['name' => $name, 'plant_id' => $plant->id]);
+        // Demo only: a real installation gets departments and machines from the ERP (php artisan erp:sync)
+        if (config('app.seed_demo_data')) {
+            $this->demoMasters();
         }
 
         // ---------------- Shifts
@@ -72,17 +61,6 @@ class MasterDataSeeder extends Seeder
             foreach ($names as $name) {
                 Category::firstOrCreate(['type' => $type, 'name' => $name]);
             }
-        }
-
-        // ---------------- Vendors
-        $vendors = [
-            ['VND-001', 'Atlas Compressor Services', 'Ramesh Kumar', '9876500001', 'service@atlascomp.example', 'Compressor AMC & repairs'],
-            ['VND-002', 'PowerTech Electricals', 'Suresh Patel', '9876500002', 'support@powertech.example', 'Electrical panels, motors, transformers'],
-            ['VND-003', 'Precision Calibration Lab', 'Anita Shah', '9876500003', 'lab@precisioncal.example', 'NABL calibration services'],
-            ['VND-004', 'Bharat Bearings & Spares', 'Vikram Singh', '9876500004', 'sales@bharatbearings.example', 'Bearings, belts, filters supply'],
-        ];
-        foreach ($vendors as [$code, $name, $contact, $phone, $email, $services]) {
-            Vendor::firstOrCreate(['code' => $code], compact('name') + ['contact_person' => $contact, 'phone' => $phone, 'email' => $email, 'services' => $services]);
         }
 
         // ---------------- Teams
@@ -142,6 +120,35 @@ class MasterDataSeeder extends Seeder
                     $checklist->items()->create(['item_text' => $text, 'sort_order' => $i + 1]);
                 }
             }
+        }
+    }
+
+    protected function demoMasters(): void
+    {
+        $plant = Plant::firstOrCreate(['code' => 'PLANT-1'], ['name' => 'Main Factory', 'location' => 'Industrial Area, Phase 2']);
+
+        $departments = [
+            ['PROD', 'Production'],
+            ['UTIL', 'Utilities'],
+            ['ELEC', 'Electrical'],
+            ['MECH', 'Mechanical Maintenance'],
+            ['STORE', 'Stores'],
+            ['QA', 'Quality & Compliance'],
+            ['ADMIN', 'Administration'],
+        ];
+        foreach ($departments as [$code, $name]) {
+            Department::firstOrCreate(['code' => $code], ['name' => $name, 'plant_id' => $plant->id]);
+        }
+
+        // ---------------- Vendors
+        $vendors = [
+            ['VND-001', 'Atlas Compressor Services', 'Ramesh Kumar', '9876500001', 'service@atlascomp.example', 'Compressor AMC & repairs'],
+            ['VND-002', 'PowerTech Electricals', 'Suresh Patel', '9876500002', 'support@powertech.example', 'Electrical panels, motors, transformers'],
+            ['VND-003', 'Precision Calibration Lab', 'Anita Shah', '9876500003', 'lab@precisioncal.example', 'NABL calibration services'],
+            ['VND-004', 'Bharat Bearings & Spares', 'Vikram Singh', '9876500004', 'sales@bharatbearings.example', 'Bearings, belts, filters supply'],
+        ];
+        foreach ($vendors as [$code, $name, $contact, $phone, $email, $services]) {
+            Vendor::firstOrCreate(['code' => $code], compact('name') + ['contact_person' => $contact, 'phone' => $phone, 'email' => $email, 'services' => $services]);
         }
     }
 }

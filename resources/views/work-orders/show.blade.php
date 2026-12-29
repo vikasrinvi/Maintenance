@@ -36,7 +36,9 @@ $techCan = auth()->user()->hasPermission('pm.workorders.execute') && (!$wo->assi
             <div class="card-header">Work Order Details</div>
             <div class="card-body">
                 <dl class="detail-list">
-                    <dt>Asset</dt><dd><a href="{{ route('assets.show', $wo->asset) }}">{{ $wo->asset->asset_code }} – {{ $wo->asset->name }}</a></dd>
+                    <dt>{{ $wo->asset->exists ? 'Machine' : 'Work For' }}</dt><dd>@include('partials.asset-link', ['record' => $wo])</dd>
+                    @if($wo->entity)<dt>Company</dt><dd>{{ $wo->entity->name }}</dd>@endif
+                    @if($wo->location)<dt>Location</dt><dd>{{ $wo->location }}</dd>@endif
                     <dt>Request</dt><dd>{!! $wo->request ? '<a href="' . route('requests.show', $wo->request) . '">' . $wo->request->request_no . '</a> · ' . e($wo->request->requester->name) : status_label($wo->source) !!}</dd>
                     <dt>Work Type</dt><dd>{{ status_label($wo->work_type) }} <span class="text-muted">({{ status_label($wo->source) }})</span></dd>
                     <dt>Department</dt><dd>{{ $wo->department?->name ?? '-' }}</dd>
@@ -62,7 +64,7 @@ $techCan = auth()->user()->hasPermission('pm.workorders.execute') && (!$wo->assi
                 </dl>
                 @endif
                 @if($wo->status === 'closed')
-                <div class="alert alert-success mb-0 small"><i class="bi bi-patch-check me-1"></i> Verified by <strong>{{ $wo->verifier?->name }}</strong> on {{ show_datetime($wo->verified_at) }}. Final machine status: {!! status_badge($wo->final_machine_status) !!} {{ $wo->final_remarks }}</div>
+                <div class="alert alert-success mb-0 small"><i class="bi bi-patch-check me-1"></i> Verified by <strong>{{ $wo->verifier?->name }}</strong> on {{ show_datetime($wo->verified_at) }}. @if($wo->asset->exists)Final machine status: {!! status_badge($wo->final_machine_status) !!}@endif {{ $wo->final_remarks }}</div>
                 @endif
             </div>
         </div>
@@ -126,7 +128,7 @@ $techCan = auth()->user()->hasPermission('pm.workorders.execute') && (!$wo->assi
             <div class="card-header bg-warning">Testing &amp; Verification (Supervisor)</div>
             <div class="card-body"><form method="POST" action="{{ route('work-orders.verify', $wo) }}" enctype="multipart/form-data" class="row g-3">@csrf
                 <div class="col-md-6">
-                    @foreach(['machine_operation_ok' => 'Machine operation checked OK', 'safety_ok' => 'Safety condition OK (guards, isolation removed, housekeeping)', 'repair_quality_ok' => 'Repair quality acceptable', 'production_ready' => 'Ready for production'] as $k => $label)
+                    @foreach(['machine_operation_ok' => $wo->asset->exists ? 'Machine operation checked OK' : 'Checked and working', 'safety_ok' => 'Safety condition OK (guards, isolation removed, housekeeping)', 'repair_quality_ok' => 'Repair quality acceptable', 'production_ready' => 'Ready for production'] as $k => $label)
                     <div class="form-check"><input type="checkbox" name="{{ $k }}" value="1" class="form-check-input" id="{{ $k }}" @checked(old($k))><label class="form-check-label" for="{{ $k }}">{{ $label }}</label></div>
                     @endforeach
                 </div>
@@ -134,7 +136,7 @@ $techCan = auth()->user()->hasPermission('pm.workorders.execute') && (!$wo->assi
                     <label class="form-label">Test Results</label><textarea name="test_results" class="form-control" rows="2">{{ old('test_results') }}</textarea>
                     <label class="form-label mt-2">Remaining Observations</label><textarea name="observations" class="form-control" rows="2">{{ old('observations') }}</textarea>
                 </div>
-                <div class="col-md-3"><label class="form-label">Final Machine Status</label><select name="final_machine_status" class="form-select"><option value="active">Active</option><option value="idle">Idle</option><option value="under_maintenance">Under Maintenance</option><option value="breakdown">Breakdown</option></select></div>
+                <div class="col-md-3" @if(!$wo->asset->exists) hidden @endif><label class="form-label">Final Machine Status</label><select name="final_machine_status" class="form-select"><option value="active">Active</option><option value="idle">Idle</option><option value="under_maintenance">Under Maintenance</option><option value="breakdown">Breakdown</option></select></div>
                 <div class="col-md-3"><label class="form-label">Actual Repair Cost</label><input type="number" step="0.01" name="actual_cost" class="form-control" value="{{ $wo->actual_cost }}"></div>
                 <div class="col-md-6"><label class="form-label required">Final Remarks</label><input name="remarks" class="form-control" required value="{{ old('remarks') }}"></div>
                 <div class="col-md-8">@include('partials.step-files', ['type' => 'report'])</div>

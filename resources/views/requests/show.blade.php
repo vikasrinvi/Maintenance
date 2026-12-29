@@ -25,14 +25,16 @@
             <div class="card-header">Request Details</div>
             <div class="card-body">
                 <dl class="detail-list">
-                    <dt>Asset</dt><dd><a href="{{ route('assets.show', $r->asset) }}">{{ $r->asset->asset_code }} – {{ $r->asset->name }}</a> {!! status_badge($r->asset->status, \App\Models\Asset::STATUSES[$r->asset->status] ?? null) !!}</dd>
-                    <dt>Component</dt><dd>{{ $r->component ? $r->component->asset_code . ' – ' . $r->component->name : 'Whole machine' }}</dd>
+                    <dt>{{ $r->asset->exists ? 'Machine' : 'Request For' }}</dt><dd>@include('partials.asset-link', ['record' => $r]) @if($r->asset->exists){!! status_badge($r->asset->status, \App\Models\Asset::STATUSES[$r->asset->status] ?? null) !!}@endif</dd>
+                    @if($r->entity)<dt>Company</dt><dd>{{ $r->entity->name }}</dd>@endif
+                    @if($r->location)<dt>Location</dt><dd>{{ $r->location }}</dd>@endif
+                    @if($r->asset->exists)<dt>Component</dt><dd>{{ $r->component ? $r->component->asset_code . ' – ' . $r->component->name : 'Whole machine' }}</dd>@endif
                     <dt>Type</dt><dd>{{ \App\Models\MaintenanceRequest::TYPES[$r->request_type] ?? $r->request_type }}</dd>
                     <dt>Problem Category</dt><dd>{{ $r->problemCategory?->name ?? '-' }}</dd>
                     <dt>Requested By</dt><dd>{{ $r->requester->name }} <span class="text-muted small">({{ $r->requester->designation }})</span></dd>
                     <dt>Date &amp; Shift</dt><dd>{{ show_datetime($r->request_date) }} {{ $r->shift ? '· ' . $r->shift->name : '' }}</dd>
                     <dt>Department</dt><dd>{{ $r->department?->name ?? '-' }}</dd>
-                    <dt>Impact</dt><dd>{!! $r->machine_stopped ? '<span class="badge text-bg-danger">Machine stopped</span>' : '<span class="badge text-bg-success">Machine running</span>' !!} {!! $r->production_affected ? '<span class="badge text-bg-warning">Production affected</span>' : '' !!}</dd>
+                    <dt>Impact</dt><dd>{!! !$r->asset->exists ? '' : ($r->machine_stopped ? '<span class="badge text-bg-danger">Machine stopped</span>' : '<span class="badge text-bg-success">Machine running</span>') !!} {!! $r->production_affected ? '<span class="badge text-bg-warning">Production affected</span>' : '' !!}</dd>
                     @if($r->estimated_cost !== null)<dt>Estimated Cost</dt><dd>{{ money($r->estimated_cost) }}</dd>@endif
                     @if($r->approved_cost !== null)<dt>Approved Cost</dt><dd class="fw-semibold">{{ money($r->approved_cost) }}</dd>@endif
                 </dl>
@@ -262,8 +264,9 @@
     </div>
 
     <div class="col-xl-4">
+        @if($r->asset->exists)
         <div class="card">
-            <div class="card-header">Asset Snapshot</div>
+            <div class="card-header">Machine Snapshot</div>
             <div class="card-body small">
                 <dl class="detail-list">
                     <dt>Location</dt><dd>{{ $r->asset->location ?? '-' }}</dd>
@@ -271,9 +274,10 @@
                     <dt>Running Hours</dt><dd>{{ number_format($r->asset->current_running_hours) }}</dd>
                     <dt>Open Requests</dt><dd>{{ $r->asset->requests()->whereNotIn('status', ['closed', 'cancelled', 'rejected'])->count() }}</dd>
                 </dl>
-                <a href="{{ route('assets.show', $r->asset) }}" class="btn btn-sm btn-light w-100"><i class="bi bi-cpu me-1"></i> Open asset page</a>
+                <a href="{{ route('assets.show', $r->asset) }}" class="btn btn-sm btn-light w-100"><i class="bi bi-cpu me-1"></i> Open machine page</a>
             </div>
         </div>
+        @endif
         @if($r->purchaseRequests->isNotEmpty())
         <div class="card"><div class="card-header">Purchase Requisitions</div><ul class="list-group list-group-flush">@foreach($r->purchaseRequests as $pr)<li class="list-group-item d-flex justify-content-between"><a href="{{ route('purchase-requests.show', $pr) }}">{{ $pr->pr_no }} – {{ $pr->spare->name }}</a>{!! status_badge($pr->status) !!}</li>@endforeach</ul></div>
         @endif

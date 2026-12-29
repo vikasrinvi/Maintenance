@@ -4,13 +4,14 @@ namespace App\Models;
 
 use App\Models\Concerns\HasAttachments;
 use App\Models\Concerns\HasHistory;
+use App\Models\Concerns\BelongsToEntity;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class SafetyPermit extends Model
 {
-    use HasAttachments, HasHistory;
+    use BelongsToEntity, HasAttachments, HasHistory;
 
     protected $table = 'pm_safety_permits';
     protected $guarded = ['id'];
@@ -46,7 +47,7 @@ class SafetyPermit extends Model
 
     public function asset(): BelongsTo
     {
-        return $this->belongsTo(Asset::class);
+        return $this->belongsTo(Asset::class)->withDefault(fn ($asset, $permit) => $asset->forceFill(['name' => $permit->workOrder?->subject ?: 'General work', 'asset_code' => 'Other']));
     }
 
     public function issuer(): BelongsTo
@@ -73,5 +74,10 @@ class SafetyPermit extends Model
     public function hasPendingIsolation(): bool
     {
         return $this->lotoRecords->whereNull('deisolated_at')->isNotEmpty();
+    }
+
+    public function entityThrough(): ?array
+    {
+        return ['asset_id', 'pm_assets'];
     }
 }
