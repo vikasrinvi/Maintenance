@@ -37,6 +37,9 @@ use Illuminate\Support\Facades\DB;
  */
 class ReportController extends Controller
 {
+    /** Longer PDFs need more memory and time than a web page has. */
+    public const PDF_LINES = 1000;
+
     /** key => [title, group, description] */
     public const REPORTS = [
         'machine-efficiency'        => ['Machine Efficiency', 'Production', 'Running time, output against rated capacity, downtime and availability per machine, by day / week / month'],
@@ -118,6 +121,10 @@ class ReportController extends Controller
             return ReportExportService::csv($title, $data['columns'], $data['rows'], $data['totals'] ?? null);
         }
         if ($request->export === 'pdf') {
+            if (count($data['rows']) > self::PDF_LINES) {
+                flash_toast('warning', 'This report has ' . number_format(count($data['rows'])) . ' lines. A PDF can hold ' . number_format(self::PDF_LINES) . '. Choose fewer days or one department, or use Excel.');
+                return redirect()->to($request->fullUrlWithQuery(['export' => null]));
+            }
             return ReportExportService::pdf($title, $data['columns'], $data['rows'], $filters, $data['totals'] ?? null);
         }
 

@@ -24,6 +24,12 @@ class EfficiencyService
 {
     protected ?array $remembered = null;
 
+    /** Only what the reports need, to keep long periods small in memory. */
+    protected const COLUMNS = ['id', 'asset_id', 'process_id', 'job_no', 'batch_no', 'item_name', 'log_date', 'started_at', 'stopped_at', 'is_running', 'stop_reason', 'hours_run', 'clock_hours', 'output_quantity', 'entered_quantity', 'entered_unit', 'rated_capacity', 'capacity_hours', 'capacity_basis', 'unit', 'operator_id', 'remarks'];
+
+    /** date|group => period */
+    protected array $periods = [];
+
     public const GROUPS = ['total' => 'Whole period', 'day' => 'Day', 'week' => 'Week', 'month' => 'Month'];
 
     /**
@@ -64,27 +70,26 @@ class EfficiencyService
             ->when($f['process_id'] ?? null, fn ($q, $v) => $q->where('process_id', $v))
             ->when($f['department_id'] ?? null, fn ($q, $v) => $q->whereHas('asset', fn ($a) => $a->where('department_id', $v)))
             ->when($f['plant_id'] ?? null, fn ($q, $v) => $q->whereHas('asset', fn ($a) => $a->where('plant_id', $v)))
-            ->orderBy('log_date')->orderBy('started_at')->get()
-            ->flatMap(fn ($log) => $log->hours_run > 24 ? $this->shareOut($log, $from, $to) : [$log])
-            ->sortBy(fn ($log) => $log->log_date->format('Y-m-d'))->values()->toBase();
+            ->orderBy('log_date')->orderBy('started_at')->get(self::COLUMNS)
+            ->flatMap(fn ($log) => $log->num('hours_run') > 24 ? $this->shareOut($log, $from, $to) : [$log])
+            ->sortBy(fn ($log) => $log->day())->values()->toBase();
     }
 
     /** One part per calendar day, inside the period only. */
     protected function shareOut(CapacityLog $log, Carbon $from, Carbon $to): array
     {
         $parts = [];
-        $total = $log->started_at->diffInMinutes($log->stopped_at) ?: 1;
-        for ($day = $log->started_at->copy()->startOfDay()->max($from); $day->lt($log->stopped_at) && $day->lte($to); $day = $day->copy()->addDay()) {
-            $minutes = $log->started_at->copy()->max($day)->diffInMinutes($log->stopped_at->copy()->min($day->copy()->addDay()));
-            if ($minutes <= 0) {
-                continue;
+        $begin = $log->started_at->getTimestamp();
+        $end   = $log->stopped_at->getTimestamp();
+        $total = intdiv($end - $begin, 60) ?: 1;
+        for ($day = $log->started_at->copy()->startOfDay()->max($from)->copy(), $a = $day->getTimestamp(); $a < $end && $day->lte($to); $a = $b) {
+            $date = $day->toDateString();
+            $day->addDay();
+            $b = $day->getTimestamp();
+            $minutes = intdiv(min($end, $b) - max($begin, $a), 60);
+            if ($minutes > 0) {
+                $parts[] = $log->part($minutes / $total, $date);
             }
-            $part = clone $log;
-            $part->share = $minutes / $total;
-            $part->setAttribute('log_date', $day->toDateString());
-            $part->setAttribute('hours_run', $log->hours_run * $part->share);
-            $part->setAttribute('output_quantity', $log->output_quantity * $part->share);
-            $parts[] = $part;
         }
         return $parts;
     }
@@ -102,19 +107,27 @@ class EfficiencyService
 
     public function measure(Collection $logs, float $downtime = 0): array
     {
-        $rated = $logs->filter(fn ($l) => $l->ratedPerHour());
-        $hours = (float) $logs->sum('hours_run');
-        $ratedHours = (float) $rated->sum('hours_run');
-        $standard = (float) $rated->sum(fn ($l) => $l->output_quantity / $l->ratedPerHour());
-
-        // How full the machine was, averaged over the runs, so kg and litres can stand side by side.
-        // Needs no standard time, so it also works for vats and tanks
-        $sized = $logs->filter(fn ($l) => $l->rated_capacity > 0);
-        $size  = (float) $sized->sum('share');
+        $hours = $ratedHours = $standard = $size = $filled = 0.0;
+        $runs = [];
+        foreach ($logs as $l) {
+            $h = $l->num('hours_run');
+            $hours += $h;
+            $runs[$l->id] = true;
+            if ($rate = $l->ratedPerHour()) {
+                $ratedHours += $h;
+                $standard += $l->num('output_quantity') / $rate;
+            }
+            // How full the machine was, averaged over the runs, so kg and litres can stand side by side.
+            // Needs no standard time, so it also works for vats and tanks
+            if ($l->num('rated_capacity') > 0) {
+                $size += $l->share;
+                $filled += $l->filled();
+            }
+        }
 
         return [
-            'runs'         => $logs->unique('id')->count(),
-            'capacity_used'=> $size > 0 ? round($sized->sum(fn ($l) => $l->filled()) / $size * 100, 1) : null,
+            'runs'         => count($runs),
+            'capacity_used'=> $size > 0 ? round($filled / $size * 100, 1) : null,
             'hours'        => round($hours, 2),
             'standard'     => round($standard, 2),
             // Hours a machine ran longer than the standard time for what it made
@@ -147,11 +160,11 @@ class EfficiencyService
     public function byProcess(array $f, string $group = 'total'): Collection
     {
         return $this->logs($f)->filter(fn ($l) => $l->process_id)
-            ->groupBy(fn ($l) => $this->period($l->log_date, $group, $l) . '|' . $l->process_id)->sortKeys()
+            ->groupBy(fn ($l) => $this->period($l->day(), $group) . '|' . $l->process_id)->sortKeys()
             ->map(function ($l, $key) use ($group) {
                 $process = $l->first()->process;
                 return ['label' => $this->periodLabel(explode('|', $key)[0], $group), 'process' => $process->name, 'department' => $process->department?->name,
-                        'standard_hours' => $process->standard_hours, 'machines' => $l->unique('asset_id')->count(), 'output' => round((float) $l->sum('output_quantity'), 2),
+                        'standard_hours' => $process->standard_hours, 'machines' => $l->unique('asset_id')->count(), 'output' => round($l->sum(fn ($x) => $x->num('output_quantity')), 2),
                         'unit' => $l->unique('unit')->count() === 1 ? $l->first()->unit : 'mixed'] + $this->measure($l);
             })->values();
     }
@@ -184,7 +197,7 @@ class EfficiencyService
         $logs = $this->logs($f)->filter(fn ($l) => $l->asset);
         $down = $this->downtime($f)->filter(fn ($w) => $w->asset);
 
-        $logGroups  = $logs->groupBy(fn ($l) => $this->period($l->log_date, $group, $l) . '|' . $entity($l->asset));
+        $logGroups  = $logs->groupBy(fn ($l) => $this->period($l->day(), $group) . '|' . $entity($l->asset));
         $downGroups = $down->groupBy(fn ($w) => $this->period($w->closed_at, $group) . '|' . $entity($w->asset));
 
         return $logGroups->keys()->merge($downGroups->keys())->unique()->sort()->map(function ($key) use ($logGroups, $downGroups, $group) {
@@ -200,19 +213,20 @@ class EfficiencyService
                 'department' => $asset->department?->name ?? 'No department',
                 'company'    => $asset->entity?->name ?? 'Not set',
                 'machines'   => $l->pluck('asset_id')->merge($d->pluck('asset_id'))->unique()->count(),
-                'output'     => round((float) $l->sum('output_quantity'), 2),
+                'output'     => round($l->sum(fn ($x) => $x->num('output_quantity')), 2),
                 'expected'   => round((float) $l->sum(fn ($x) => $x->expectedOutput() ?? 0), 2),
             ] + $this->measure($l, (float) $d->sum('downtime_hours'));
         })->values();
     }
 
-    public function period($date, string $group, ?CapacityLog $log = null): string
+    /** @param string|\DateTimeInterface $date */
+    public function period($date, string $group): string
     {
-        $date = Carbon::parse($date);
+        $day = is_string($date) ? substr($date, 0, 10) : $date->format('Y-m-d');
         return match ($group) {
-            'day'   => $date->format('Y-m-d'),
-            'week'  => $date->copy()->startOfWeek()->format('Y-m-d'),
-            'month' => $date->format('Y-m'),
+            'day'   => $day,
+            'week'  => $this->periods[$day] ??= Carbon::parse($day)->startOfWeek()->format('Y-m-d'),
+            'month' => substr($day, 0, 7),
             default => 'all',
         };
     }

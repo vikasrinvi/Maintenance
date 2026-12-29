@@ -115,3 +115,14 @@ if (!function_exists('money_short')) {
         };
     }
 }
+
+if (!function_exists('ini_parse_quantity_safe')) {
+    /** "128M" => bytes; -1 = no limit. (PHP has ini_parse_quantity() only from 8.2 on.) */
+    function ini_parse_quantity_safe(string $value): int
+    {
+        $n = (int) $value;
+        return match (strtolower(substr(trim($value), -1))) {
+            'g' => $n * 1024 ** 3, 'm' => $n * 1024 ** 2, 'k' => $n * 1024, default => $n,
+        };
+    }
+}

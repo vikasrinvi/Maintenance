@@ -19,6 +19,12 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Long reports need more than PHP's usual 128 MB. A higher or unlimited setting is left as it is
+        $limit = ini_parse_quantity_safe((string) ini_get('memory_limit'));
+        if ($limit > 0 && $limit < 512 * 1024 * 1024) {
+            @ini_set('memory_limit', '512M');
+        }
+
         // Bootstrap 5 pagination links
         Paginator::useBootstrapFive();
 

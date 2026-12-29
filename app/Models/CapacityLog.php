@@ -52,10 +52,10 @@ class CapacityLog extends Model
     public function filled(): float
     {
         if ($this->isBatch()) {
-            return $this->output_quantity / $this->rated_capacity;
+            return $this->num('output_quantity') / $this->num('rated_capacity');
         }
-        $expected = $this->ratedPerHour() * $this->hours_run;
-        return $expected > 0 ? $this->output_quantity / $expected * $this->share : 0;
+        $expected = $this->ratedPerHour() * $this->num('hours_run');
+        return $expected > 0 ? $this->num('output_quantity') / $expected * $this->share : 0;
     }
 
     /** Output as it was typed: "12 dozen", not "144 pcs". */
@@ -75,13 +75,35 @@ class CapacityLog extends Model
         return $this->belongsTo(User::class, 'operator_id');
     }
 
+    /** Number of a column without Eloquent's casts: reports go through tens of thousands of runs. */
+    public function num(string $key): float
+    {
+        return (float) ($this->attributes[$key] ?? 0);
+    }
+
+    /** Day of the run, "2026-12-30" */
+    public function day(): string
+    {
+        return substr((string) ($this->attributes['log_date'] ?? ''), 0, 10);
+    }
+
+    /** The part of a long run that falls on one day. */
+    public function part(float $share, string $day): static
+    {
+        $part = clone $this;
+        $part->share = $share;
+        $part->attributes['log_date'] = $day;
+        $part->attributes['hours_run'] = $this->num('hours_run') * $share;
+        $part->attributes['output_quantity'] = $this->num('output_quantity') * $share;
+        return $part;
+    }
+
     /** Rating on the day of the run; falls back to the machine when the run has none. */
     public function ratedPerHour(): ?float
     {
-        if ($this->rated_capacity > 0 && $this->capacity_hours > 0) {
-            return $this->rated_capacity / $this->capacity_hours;
-        }
-        return $this->asset?->ratedPerHour();
+        $capacity = $this->num('rated_capacity');
+        $hours = $this->num('capacity_hours');
+        return $capacity > 0 && $hours > 0 ? $capacity / $hours : $this->asset?->ratedPerHour();
     }
 
     public function expectedOutput(): ?float

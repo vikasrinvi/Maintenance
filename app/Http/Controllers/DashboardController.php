@@ -106,11 +106,11 @@ class DashboardController extends Controller
         $buckets = $this->buckets($f, $group);
         $logs = $this->efficiency->logs($f);
         $measure = $this->measureKey($logs);
-        $byBucket = $logs->groupBy(fn ($l) => $this->efficiency->period($l->log_date, $group))->map(fn ($g) => $this->efficiency->measure($g));
+        $byBucket = $logs->groupBy(fn ($l) => $this->efficiency->period($l->day(), $group))->map(fn ($g) => $this->efficiency->measure($g));
 
         // Same position in the period before, for the dashed line
         $oldBuckets = array_keys($this->buckets($before, $group));
-        $oldByBucket = $this->efficiency->logs($before)->groupBy(fn ($l) => $this->efficiency->period($l->log_date, $group))->map(fn ($g) => $this->efficiency->measure($g)[$measure]);
+        $oldByBucket = $this->efficiency->logs($before)->groupBy(fn ($l) => $this->efficiency->period($l->day(), $group))->map(fn ($g) => $this->efficiency->measure($g)[$measure]);
         $offset = count($oldBuckets) - count($buckets);
 
         $series = [
@@ -195,7 +195,7 @@ class DashboardController extends Controller
         $measure = $this->measureKey($logs);
         $months = $this->buckets($f, 'month');
         $heat = $logs->filter(fn ($l) => $l->asset)->groupBy(fn ($l) => $l->asset->department?->name ?? 'No department')->sortKeys()
-            ->map(fn ($g) => $g->groupBy(fn ($l) => $l->log_date->format('Y-m'))->map(fn ($m) => $this->efficiency->measure($m)[$measure]));
+            ->map(fn ($g) => $g->groupBy(fn ($l) => substr($l->day(), 0, 7))->map(fn ($m) => $this->efficiency->measure($m)[$measure]));
 
         $compare = $this->efficiency->compare($f)->filter(fn ($r) => ($r['now'][$measure] ?? null) !== null);
         $ranked = $compare->sortByDesc(fn ($r) => $r['now'][$measure])->values();
