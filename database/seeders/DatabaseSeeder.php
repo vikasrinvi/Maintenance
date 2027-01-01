@@ -14,6 +14,9 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        // "migrate --seed" may just have created the database; the cache still holds the connection from before that
+        app('cache')->forgetDriver(config('cache.default'));
+
         $this->call([
             RolePermissionSeeder::class,
             MasterDataSeeder::class,
