@@ -9,6 +9,7 @@ use App\Models\JobStep;
 use App\Models\MaintenanceRequest;
 use App\Models\Process;
 use App\Models\User;
+use App\Services\Erp\ErpImportService;
 use App\Services\Erp\ErpProductionSync;
 use App\Services\FactoryWorkService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -156,5 +157,20 @@ class FactoryWorkTest extends TestCase
     public function test_page_without_erp_data(): void
     {
         $this->as('manager')->get('/factory-work')->assertOk()->assertSee('No production from the ERP yet');
+    }
+
+    public function test_sql_files_fill_the_tables_with_the_same_names(): void
+    {
+        $this->assertSame([], array_filter(ErpImportService::TABLES, fn ($t) => !Schema::hasTable($t))); // made by migrate
+        $this->assertFalse(ErpImportService::sameDatabase()); // the test ERP is another database: never written
+        $this->artisan('erp:import', ['folder' => __DIR__])->assertFailed();
+
+        $folder = sys_get_temp_dir() . '/erp_' . uniqid();
+        mkdir($folder . '/sub', 0777, true);
+        file_put_contents("$folder/sub/prod_mast (1).sql", '');
+        file_put_contents("$folder/prod_mast_log.sql", '');
+        file_put_contents("$folder/users.sql", '');
+        $this->assertSame(['prod_mast'], array_keys(app(ErpImportService::class)->files($folder)));
+        \Illuminate\Support\Facades\File::deleteDirectory($folder);
     }
 }

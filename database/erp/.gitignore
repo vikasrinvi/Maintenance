@@ -1,0 +1,3 @@
+# ERP exports are company data: they never go to GitHub
+*
+!.gitignore

@@ -6,7 +6,7 @@ spare parts, daily plant logs, AMC contracts, statutory compliance and calibrati
 
 * **Stack:** Laravel 10, PHP 8.1 or newer, MySQL / MariaDB, Blade + Bootstrap 5 (CDN), Chart.js, dompdf
 * **No build step:** plain CSS/JS in `public/`, Bootstrap and Chart.js come from CDN. Vite / Tailwind are not used.
-* **Every table except `users` is prefixed `pm_`.** Use a separate database: the ERP has its own `users` table. The ERP database is only read (section 15).
+* **One database.** Tables of this app start with `pm_`. Tables of the ERP keep their ERP names (section 22). The ERP's own `users` table is never loaded, because this app has one too.
 
 ---
 
@@ -462,13 +462,7 @@ php artisan migrate
 php artisan db:seed --class=RolePermissionSeeder   # adds pm.reports.build and pm.process.manage
 ```
 
-**New installation with the ERP masters:** create an empty database for this app, fill in `DB_*` and `ERP_DB_*` in `.env`,
-set `SEED_DEMO_DATA=false`, then:
-
-```bash
-php artisan migrate --seed
-php artisan erp:sync            # copies companies, departments, designations and machines; lists what to check
-```
+**New installation with the ERP masters:** create an empty database for this app, see section 22.
 
 Run it again at any time (or press *Admin → Companies & ERP Data → Copy now*; `ERP_SYNC=true` does it every night).
 Code, name, company and department follow the ERP. Capacity and category are copied only while they are empty here.
@@ -617,3 +611,29 @@ Where it shows: **Machines > Work of the factory**, every machine page, and ever
 
 Run it every night with `ERP_SYNC=true` in `.env` and the Laravel scheduler.
 
+## 22. New database, everything in one
+
+1. Create an empty database and put its name in `DB_DATABASE` in `.env`. Leave `ERP_DB_DATABASE` empty.
+2. Put the SQL files of the ERP (phpMyAdmin, *Structure and data*) in `database/erp`. They are never committed.
+3. Run:
+
+```bash
+php artisan migrate --seed        # first time
+php artisan migrate:fresh --seed  # start again: deletes EVERYTHING in this database first
+```
+
+This makes all tables, roles and logins, loads the ERP files, copies machines, processes and production into the app and adds
+sample work (`SEED_DEMO_DATA=false` leaves the sample work out).
+
+| ERP table (same name here) | Used in the app as |
+|---|---|
+| `entity_mast` | Companies (`pm_entities`) |
+| `dept_mast`, `desig_mast` | Departments, designations |
+| `equipment_masters` | Machines (`pm_assets`) |
+| `process_mast` | Processes (`pm_processes`) |
+| `prod_mast`, `prod_process_tran`, `pack_process_eqpt`, `process_eqpt_mapping` | Work of the factory (section 21) |
+
+New export later: replace the file in `database/erp` and run `php artisan erp:import`. Work typed into the app stays.
+
+On a server next to the live ERP no files are needed: set `ERP_DB_DATABASE` to the ERP database. It is then only read, and
+`erp:import` refuses to write to it.

@@ -68,7 +68,7 @@ return [
             'driver' => 'mysql',
             'host' => env('ERP_DB_HOST', env('DB_HOST', '127.0.0.1')),
             'port' => env('ERP_DB_PORT', env('DB_PORT', '3306')),
-            'database' => env('ERP_DB_DATABASE', 'erp'),
+            'database' => env('ERP_DB_DATABASE') ?: env('DB_DATABASE', 'forge'), // empty = the ERP tables are in the database of this app
             'username' => env('ERP_DB_USERNAME', env('DB_USERNAME', 'root')),
             'password' => env('ERP_DB_PASSWORD', env('DB_PASSWORD', '')),
             'charset' => 'utf8mb4',

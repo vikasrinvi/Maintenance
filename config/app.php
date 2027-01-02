@@ -68,6 +68,7 @@ return [
     'timezone' => env('APP_TIMEZONE', 'Asia/Kolkata'),
 
     // Installation (used by the seeders)
+    'erp_sql_path'   => env('ERP_SQL_PATH') ?: database_path('erp'), // the SQL files exported from the ERP
     'erp_sync'       => env('ERP_SYNC', false),
     'seed_demo_data' => env('SEED_DEMO_DATA', true),
     'admin_email'    => env('ADMIN_EMAIL', 'admin@example.com'),
