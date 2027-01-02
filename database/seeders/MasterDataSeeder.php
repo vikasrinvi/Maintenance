@@ -28,6 +28,8 @@ class MasterDataSeeder extends Seeder
             ['pm.amc_expiry_alert_days', '30', 'Days before AMC expiry to alert', 'alerts'],
             ['pm.critical_response_hours', '2', 'Expected response for critical requests (hours)', 'alerts'],
             ['pm.efficiency_target', '85', 'Machine efficiency target (%)', 'general'],
+            ['pm.small_repair_limit', '0', 'Small repairs up to this amount need no approval (0 = every repair needs one)', 'general'],
+            ['pm.part_wait_days', '10', 'Days until an ordered spare part comes, as long as there are no own figures', 'general'],
             ['pm.block_self_approval', '1', 'Block approving your own request (1 = yes, 0 = no)', 'general'],
             ['pm.email_alerts', '0', 'Send alerts by email too (1 = yes, 0 = no). Set up mail in .env first', 'alerts'],
             ['pm.escalate_critical_minutes', '30', 'Escalate a critical request after (minutes) without action', 'alerts'],

@@ -42,7 +42,7 @@ class MachineNeedsService
                 $score += 60;
             }
             if ($broke->count() >= 4 && $eff !== null && $eff < 65) {
-                $needs[] = ['bad', 'Breaks often and runs slow. Think about a big repair or a new machine.', ['Ask for a new machine', 'purchases.create', ['kind' => 'machine', 'title' => 'In place of ' . $a->name], 'pm.purchase.manage']];
+                $needs[] = ['bad', 'Breaks often and runs slow. Think about a big repair or a new machine.', ['Ask for a new machine', 'purchases.create', ['kind' => 'machine', 'title' => 'In place of ' . $a->name], 'pm.purchase.ask']];
                 $score += 40;
             }
             if ($broke->count() >= 2) {
@@ -60,7 +60,7 @@ class MachineNeedsService
                 $score += 12;
             }
             foreach ($parts->get($a->id, collect()) as $bom) {
-                $needs[] = ['warn', 'Spare part is short: ' . $bom->spare->name . ' (needs ' . ($bom->quantity + 0) . ', in store ' . ($bom->spare->current_stock + 0) . ').', ['Ask to buy', 'purchases.create', ['spare_id' => $bom->spare_id], 'pm.purchase.manage']];
+                $needs[] = ['warn', 'Spare part is short: ' . $bom->spare->name . ' (needs ' . ($bom->quantity + 0) . ', in store ' . ($bom->spare->current_stock + 0) . ').', ['Ask to buy', 'purchases.create', ['spare_id' => $bom->spare_id], 'pm.purchase.ask']];
                 $score += 8;
             }
             foreach ($open->get($a->id, collect())->take(2) as $r) {

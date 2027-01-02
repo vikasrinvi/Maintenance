@@ -2,15 +2,17 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasAttachments;
 use App\Models\Concerns\BelongsToEntity;
 use App\Models\Concerns\HasHistory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** Hand tool. owned_qty and out_qty are kept by ToolService, never edit them directly. */
 class Tool extends Model
 {
-    use BelongsToEntity, HasHistory;
+    use BelongsToEntity, HasHistory, HasAttachments;
 
     protected $table = 'pm_tools';
     protected $guarded = ['id'];
@@ -30,6 +32,31 @@ class Tool extends Model
         ['Drill machine', '13 mm', 'power', 1], ['Angle grinder', '4 inch', 'power', 1], ['Air blower', null, 'power', 1],
         ['Safety gloves', 'Pair', 'safety', 6], ['Safety goggles', null, 'safety', 4], ['Safety helmet', null, 'safety', 4], ['Safety belt', null, 'safety', 2],
     ];
+
+    /** People of one department see their own tools and the common store. */
+    public function scopeVisibleTo($query, User $user)
+    {
+        $limit = $user->departmentLimit();
+        return $limit === null ? $query : $query->where(fn ($q) => $q->where('department_id', $limit)->orWhereNull('department_id'));
+    }
+
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class);
+    }
+
+    public function isVisibleTo(User $user): bool
+    {
+        $limit = $user->departmentLimit();
+        return $limit === null || $this->department_id === null || $this->department_id === $limit;
+    }
+
+    /** Give, take back, count, change. The common store belongs to the maintenance department. */
+    public function mayManage(User $user): bool
+    {
+        $limit = $user->departmentLimit();
+        return $user->hasPermission('pm.tools.manage') && ($limit === null || $this->department_id === $limit);
+    }
 
     public function moves(): HasMany
     {

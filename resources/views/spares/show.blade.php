@@ -3,7 +3,7 @@
 @section('page-title'){{ $spare->code }} – {{ $spare->name }} {!! $spare->isLowStock() ? status_badge('warning', 'Low Stock') : '' !!} {!! $spare->is_active ? '' : status_badge('inactive') !!}@endsection
 @section('breadcrumb')<li class="breadcrumb-item"><a href="{{ route('spares.index') }}">Spares</a></li><li class="breadcrumb-item active">{{ $spare->code }}</li>@endsection
 @section('page-actions')
-@can('pm.purchase.manage')<a href="{{ route('purchases.create', ['spare_id' => $spare->id]) }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-cart-plus me-1"></i> Ask to buy</a>@endcan
+@can('pm.purchase.ask')<a href="{{ route('purchases.create', ['spare_id' => $spare->id]) }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-cart-plus me-1"></i> Ask to buy</a>@endcan
 @can('pm.stock.manage')<a href="{{ route('spares.edit', $spare) }}" class="btn btn-primary btn-sm"><i class="bi bi-pencil me-1"></i> Edit</a>@endcan
 @endsection
 @section('content')
@@ -32,8 +32,9 @@
         </div>
     </div>
     <div class="col-xl-4">
+        @include('partials.files', ['of' => $spare, 'type' => 'bill', 'canDelete' => auth()->user()->hasPermission('pm.stock.manage')])
         @can('pm.stock.receive')
-        <div class="card"><div class="card-header">Receive Stock</div><div class="card-body"><form method="POST" action="{{ route('stock.receive') }}">@csrf<input type="hidden" name="spare_id" value="{{ $spare->id }}">
+        <div class="card"><div class="card-header">Receive Stock</div><div class="card-body"><form method="POST" action="{{ route('stock.receive') }}" enctype="multipart/form-data">@csrf<input type="hidden" name="spare_id" value="{{ $spare->id }}">
             <div class="row g-2">
                 <div class="col-6"><label class="form-label small">Type</label><select name="type" class="form-select form-select-sm"><option value="receipt">Receipt</option><option value="opening">Opening Stock</option></select></div>
                 <div class="col-6"><label class="form-label small">Date</label><input type="date" name="transaction_date" class="form-control form-control-sm" value="{{ today()->toDateString() }}" required></div>
@@ -41,6 +42,7 @@
                 <div class="col-6"><label class="form-label small">Unit Cost</label><input type="number" step="0.01" name="unit_cost" class="form-control form-control-sm" value="{{ $spare->unit_cost }}"></div>
                 <div class="col-12"><label class="form-label small">Reference (PO / Invoice / PR)</label><input name="reference_no" class="form-control form-control-sm"></div>
                 <div class="col-12"><input name="remarks" class="form-control form-control-sm" placeholder="Remarks"></div>
+                <div class="col-12">@include('partials.step-files', ['type' => 'bill', 'label' => 'Bill'])</div>
                 <div class="col-12"><button class="btn btn-success btn-sm w-100"><i class="bi bi-box-arrow-in-down me-1"></i> Receive</button></div>
             </div></form></div></div>
         @endcan

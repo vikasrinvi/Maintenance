@@ -89,8 +89,9 @@ class AmcController extends Controller
     public function completeVisit(Request $request, AmcContract $amc, AmcVisit $visit)
     {
         abort_unless($visit->amc_id === $amc->id, 404);
-        $data = $request->validate(['actual_date' => 'required|date', 'work_done' => 'nullable|string|max:2000', 'status' => 'required|in:completed,missed']);
-        $visit->update($data);
+        $data = $request->validate(['actual_date' => 'required|date', 'work_done' => 'nullable|string|max:2000', 'status' => 'required|in:completed,missed'] + AttachmentService::stepRules());
+        $visit->update(array_intersect_key($data, array_flip(['actual_date', 'work_done', 'status'])));
+        AttachmentService::storeStep($amc, $request, 'repair');
         $amc->logHistory('visit_' . $data['status'], 'Visit scheduled ' . show_date($visit->scheduled_date) . ' marked ' . $data['status']);
         flash_toast('success', 'Visit updated.');
         return back();
@@ -108,7 +109,8 @@ class AmcController extends Controller
             'feedback'              => 'nullable|string|max:1000',
             'attended'              => 'boolean',
             'repeat_failure'        => 'boolean',
-        ]);
+        ] + AttachmentService::stepRules());
+        unset($data['attachments'], $data['doc_type']);
         // SLA compliance is computed from the contract terms
         $data['response_within_sla']   = !$amc->response_time_hours || ($data['response_hours'] ?? 0) <= $amc->response_time_hours;
         $data['resolution_within_sla'] = !$amc->resolution_time_hours || ($data['resolution_hours'] ?? 0) <= $amc->resolution_time_hours;
@@ -116,6 +118,7 @@ class AmcController extends Controller
         $data['repeat_failure'] = $request->boolean('repeat_failure');
 
         VendorService::create($data + ['vendor_id' => $amc->vendor_id, 'amc_id' => $amc->id, 'recorded_by' => auth()->id()]);
+        AttachmentService::storeStep($amc, $request, 'repair');
         flash_toast('success', 'Vendor service recorded.');
         return back();
     }

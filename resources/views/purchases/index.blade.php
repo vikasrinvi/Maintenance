@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', 'Purchases')
 @section('page-title', 'Purchases and quotations')
-@section('page-actions')@can('pm.purchase.manage')<a href="{{ route('purchases.create') }}" class="btn btn-primary"><i class="bi bi-cart-plus"></i> Ask to buy</a>@endcan @endsection
+@section('page-actions')@can('pm.purchase.ask')<a href="{{ route('purchases.create') }}" class="btn btn-primary"><i class="bi bi-cart-plus"></i> Ask to buy</a>@endcan @endsection
 @section('content')
 <div class="chips">@foreach(['open' => ['Open', $counts->except(['received', 'rejected'])->sum()]] + collect(\App\Models\Purchase::STATUSES)->map(fn ($v, $k) => [$v, $counts->get($k, 0)])->all() + ['all' => ['All', $counts->sum()]] as $k => [$v, $n])<a href="{{ route('purchases.index', ['show' => $k]) }}" class="{{ $show === $k ? 'on' : '' }}"><span>{{ $v }}</span> <b>{{ $n }}</b></a>@endforeach</div>
 <form class="search-line" method="GET"><input type="hidden" name="show" value="{{ $show }}"><input type="search" name="q" value="{{ request('q') }}" class="form-control" placeholder="Search" aria-label="Search"><button class="btn btn-primary">Search</button></form>

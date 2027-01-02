@@ -16,6 +16,9 @@ use Illuminate\Database\Seeder;
  */
 class RolePermissionSeeder extends Seeder
 {
+    /** What the head of any department can do in his own department, besides requests and machine times. */
+    public const DEPARTMENT_WORK = ['pm.tools.view', 'pm.tools.manage', 'pm.meetings.view', 'pm.meetings.manage', 'pm.logs.view', 'pm.logs.manage', 'pm.purchase.ask', 'pm.stock.advice'];
+
     /** module => [permission => label] */
     public static function permissions(): array
     {
@@ -72,7 +75,9 @@ class RolePermissionSeeder extends Seeder
                 'pm.stock.receive' => 'Receive stock',
                 'pm.stock.issue'   => 'Issue / return stock',
                 'pm.stock.adjust'  => 'Stock adjustments',
+                'pm.stock.advice'    => 'See what to buy and what to keep in stock',
                 'pm.purchase.view'   => 'See purchases and quotations',
+                'pm.purchase.ask'    => 'Ask to buy something (people of a department see only their own)',
                 'pm.purchase.manage' => 'Ask to buy, add quotations, order and receive',
                 'pm.purchase.approve' => 'Approve purchases',
                 'pm.tools.view'      => 'See the tool store',
@@ -110,7 +115,7 @@ class RolePermissionSeeder extends Seeder
     /** role slug => [name, description, permissions] ('*' = everything) */
     public static function roles(): array
     {
-        $view = ['pm.dashboard.view', 'pm.dashboard.analytics', 'pm.requests.view_all', 'pm.production.view', 'pm.assets.view', 'pm.requests.view', 'pm.workorders.view', 'pm.pm.view',
+        $view = ['pm.dashboard.view', 'pm.stock.advice', 'pm.dashboard.analytics', 'pm.requests.view_all', 'pm.production.view', 'pm.assets.view', 'pm.requests.view', 'pm.workorders.view', 'pm.pm.view',
                  'pm.safety.view', 'pm.stock.view', 'pm.purchase.view', 'pm.logs.view', 
                  'pm.amc.view', 'pm.compliance.view', 'pm.tools.view', 'pm.meetings.view'];
 
@@ -119,7 +124,9 @@ class RolePermissionSeeder extends Seeder
             'employee' => ['Employee / Requester', 'Raise and view own requests',
                 ['pm.dashboard.view', 'pm.assets.view', 'pm.requests.view', 'pm.requests.create']],
             'department-head' => ['Department Head', 'Requests, running time and efficiency of own department',
-                ['pm.dashboard.view', 'pm.dashboard.analytics', 'pm.assets.view', 'pm.requests.view', 'pm.requests.view_department', 'pm.requests.create', 'pm.production.view', 'pm.production.manage', 'pm.process.manage']],
+                ['pm.dashboard.view', 'pm.dashboard.analytics', 'pm.assets.view', 'pm.requests.view', 'pm.requests.view_department', 'pm.requests.create', 'pm.production.view', 'pm.production.manage', 'pm.process.manage', ...self::DEPARTMENT_WORK]],
+            'department-user' => ['Department User', 'Daily work of any department: report problems, machine times, registers, tools, ask to buy',
+                ['pm.dashboard.view', 'pm.assets.view', 'pm.requests.view', 'pm.requests.view_department', 'pm.requests.create', 'pm.production.view', 'pm.production.manage', 'pm.tools.view', 'pm.logs.view', 'pm.logs.manage', 'pm.meetings.view', 'pm.purchase.ask']],
             'maintenance-inspector' => ['Maintenance Inspector', 'Inspect maintenance requests',
                 ['pm.dashboard.view', 'pm.assets.view', 'pm.requests.view', 'pm.requests.create', 'pm.requests.inspect', 'pm.workorders.view']],
             'technical-expert' => ['Technical Expert', 'Technical assessment of requests',
@@ -127,17 +134,17 @@ class RolePermissionSeeder extends Seeder
             'maintenance-supervisor' => ['Maintenance Supervisor', 'Assign and manage work orders',
                 array_merge($view, ['pm.assets.create', 'pm.assets.edit', 'pm.assets.readings', 'pm.requests.create', 'pm.requests.manage',
                     'pm.workorders.create', 'pm.workorders.assign', 'pm.workorders.execute', 'pm.workorders.verify', 'pm.workorders.cancel',
-                    'pm.requests.escalation', 'pm.production.manage', 'pm.process.manage', 'pm.reports.build', 'pm.pm.manage', 'pm.pm.execute', 'pm.safety.manage', 'pm.purchase.manage', 'pm.reports.view', 'pm.tools.manage', 'pm.meetings.manage', 'pm.logs.manage'])],
+                    'pm.requests.escalation', 'pm.production.manage', 'pm.process.manage', 'pm.reports.build', 'pm.pm.manage', 'pm.pm.execute', 'pm.safety.manage', 'pm.purchase.manage', 'pm.purchase.ask', 'pm.reports.view', 'pm.tools.manage', 'pm.meetings.manage', 'pm.logs.manage'])],
             'technician' => ['Technician', 'Execute assigned maintenance',
                 ['pm.dashboard.view', 'pm.assets.view', 'pm.assets.readings', 'pm.requests.view', 'pm.requests.create', 'pm.workorders.view',
                  'pm.workorders.execute', 'pm.pm.view', 'pm.pm.execute', 'pm.safety.view', 'pm.safety.manage', 'pm.stock.view', 'pm.tools.view', 'pm.logs.view', 'pm.logs.manage']],
             'budget-approver' => ['Budget / Admin Approver', 'Approve or reject expenditure',
-                ['pm.dashboard.view', 'pm.dashboard.analytics', 'pm.production.view', 'pm.assets.view', 'pm.requests.view', 'pm.requests.approve', 'pm.requests.emergency', 'pm.workorders.view', 'pm.purchase.view', 'pm.purchase.manage', 'pm.purchase.approve', 'pm.meetings.view', 'pm.meetings.manage', 'pm.amc.view', 'pm.tools.view', 'pm.reports.view', 'pm.reports.build']],
+                ['pm.dashboard.view', 'pm.dashboard.analytics', 'pm.production.view', 'pm.assets.view', 'pm.requests.view', 'pm.requests.approve', 'pm.requests.emergency', 'pm.workorders.view', 'pm.purchase.view', 'pm.purchase.manage', 'pm.purchase.ask', 'pm.stock.advice', 'pm.purchase.approve', 'pm.meetings.view', 'pm.meetings.manage', 'pm.amc.view', 'pm.tools.view', 'pm.reports.view', 'pm.reports.build']],
             'safety-officer' => ['Safety Officer', 'PTW and LOTO control',
                 ['pm.dashboard.view', 'pm.assets.view', 'pm.workorders.view', 'pm.safety.view', 'pm.safety.manage', 'pm.safety.approve']],
             'store-manager' => ['Store Manager', 'Spare stock and material issue',
                 ['pm.dashboard.view', 'pm.assets.view', 'pm.workorders.view', 'pm.stock.view', 'pm.stock.manage', 'pm.stock.receive', 'pm.stock.issue',
-                 'pm.stock.adjust', 'pm.purchase.view', 'pm.purchase.manage', 'pm.vendors.manage', 'pm.reports.view', 'pm.tools.view', 'pm.tools.manage', 'pm.amc.view', 'pm.meetings.view']],
+                 'pm.stock.adjust', 'pm.purchase.view', 'pm.purchase.manage', 'pm.purchase.ask', 'pm.stock.advice', 'pm.vendors.manage', 'pm.reports.view', 'pm.tools.view', 'pm.tools.manage', 'pm.amc.view', 'pm.meetings.view']],
             'plant-operator' => ['Plant Operator', 'Daily plant logs',
                 ['pm.dashboard.view', 'pm.assets.view', 'pm.assets.readings', 'pm.requests.view', 'pm.requests.create', 'pm.production.view', 'pm.production.manage', 'pm.logs.view', 'pm.logs.manage', ]],
             'compliance-officer' => ['Compliance Officer', 'Statutory and calibration records',

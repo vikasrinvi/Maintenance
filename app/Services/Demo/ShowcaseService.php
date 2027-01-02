@@ -5,6 +5,7 @@ namespace App\Services\Demo;
 use App\Models\AmcContract;
 use App\Models\Asset;
 use App\Models\AssetBom;
+use App\Models\Attachment;
 use App\Models\Calibration;
 use App\Models\CapacityLog;
 use App\Models\Category;
@@ -49,6 +50,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
 
@@ -106,14 +108,14 @@ class ShowcaseService
     ];
 
     protected const SPARES = [
-        ['DS-01', 'Ball bearing 6310', 'Bearings', 'Nos', 6, 650, 56], ['DS-02', 'V-belt B-68', 'Belts', 'Nos', 6, 420, 21], ['DS-03', 'Gland packing 12 mm', 'Seals & Gaskets', 'm', 5, 180, 27],
-        ['DS-04', 'Contactor 40 A', 'Electrical', 'Nos', 4, 1450, 16], ['DS-05', 'Overload relay', 'Electrical', 'Nos', 4, 980, 15], ['DS-06', 'Gear oil EP-320', 'Lubricants', 'litre', 20, 260, 160],
+        ['DS-01', 'Ball bearing 6310', 'Bearings', 'Nos', 6, 650, 40], ['DS-02', 'V-belt B-68', 'Belts', 'Nos', 6, 420, 15], ['DS-03', 'Gland packing 12 mm', 'Seals & Gaskets', 'm', 5, 180, 18],
+        ['DS-04', 'Contactor 40 A', 'Electrical', 'Nos', 4, 1450, 14], ['DS-05', 'Overload relay', 'Electrical', 'Nos', 4, 980, 14], ['DS-06', 'Gear oil EP-320', 'Lubricants', 'litre', 20, 260, 60],
         ['DS-07', 'Grease EP-2', 'Lubricants', 'kg', 5, 310, 18], ['DS-08', 'Fuse 32 A', 'Electrical', 'Nos', 10, 65, 8],
     ];
 
     /** Tables emptied by clear(), children first. Masters (machines, departments, users, settings) are not in here. */
     protected const ACTIVITY = [
-        'pm_notifications', 'pm_attachments', 'pm_meeting_actions', 'pm_meetings', 'pm_register_entries', 'pm_register_points', 'pm_purchase_quotes', 'pm_purchase_items', 'pm_purchases', 'pm_tool_moves', 'pm_tools', 'pm_log_items', 'pm_logs', 'pm_schedules', 'pm_loto_records', 'pm_safety_permits', 'pm_work_order_verifications', 'pm_work_order_labour', 'pm_work_order_tasks',
+        'pm_notifications', 'pm_attachments', 'pm_meeting_actions', 'pm_meeting_assets', 'pm_meetings', 'pm_work_order_holds', 'pm_register_entries', 'pm_register_points', 'pm_purchase_quotes', 'pm_purchase_items', 'pm_purchases', 'pm_tool_moves', 'pm_tools', 'pm_log_items', 'pm_logs', 'pm_schedules', 'pm_loto_records', 'pm_safety_permits', 'pm_work_order_verifications', 'pm_work_order_labour', 'pm_work_order_tasks',
         'pm_stock_transactions', 'pm_purchase_requests', 'pm_approvals', 'pm_technical_assessment_spares', 'pm_technical_assessments', 'pm_request_inspections', 'pm_work_orders', 'pm_requests', 'pm_plans',
         'pm_machine_stops', 'pm_capacity_logs', 'pm_calibration_records', 'pm_calibrations', 'pm_compliance_records', 'pm_compliances', 'pm_vendor_services', 'pm_amc_visits', 'pm_amc_assets', 'pm_amc_contracts', 'pm_asset_bom', 'pm_spares',
         'pm_daily_logs', 'pm_asset_readings', 'pm_sequences',
@@ -165,6 +167,8 @@ class ShowcaseService
                 $this->dueServices();
                 $this->permits();
                 $this->meters();
+                $this->runsOut();
+                $this->papers();
                 $this->quietAlerts();
                 Setting::updateOrCreate(['key' => 'pm.demo_data'], ['value' => '1', 'label' => 'Demo data is loaded', 'group' => 'system']);
             });
@@ -182,6 +186,9 @@ class ShowcaseService
     {
         Schema::disableForeignKeyConstraints();
         try {
+            foreach (Attachment::all() as $file) {
+                $file->storage()->delete($file->file_path);
+            }
             foreach (self::ACTIVITY as $table) {
                 DB::table($table)->delete();
             }
@@ -475,7 +482,7 @@ class ShowcaseService
         foreach (['inspection', 'inspection', 'inspection', 'inspection', 'assessment', 'assessment', 'assessment', 'approval', 'approval', 'approval', 'approval', 'assignment', 'assignment', 'assignment', 'assigned', 'assigned', 'repair', 'repair', 'repair', 'repair', 'hold', 'hold', 'verification', 'verification', 'verification',
             'rejected', 'rejected', 'rejected', 'sent_back', 'sent_back', 'cancelled', 'cancelled', 'emergency', 'emergency', 'job_cancelled'] as $i => $stage) {
             $general = $i % 4 === 3 && $stage !== 'emergency';
-            $jobs[] = [[0, 1, 2, 2, 3, 4, 5][$i % 7], $general ? null : $this->machines[($i * 5 + 3) % $this->machines->count()],
+            $jobs[] = [[0, 1, 3, 6, 10, 15, 21][$i % 7], $general ? null : $this->machines[($i * 5 + 3) % $this->machines->count()],
                 $general ? self::GENERAL[$i % count(self::GENERAL)] + ['entity' => $entities ? $entities[$i % count($entities)] : null] : self::FAULTS[$i % count(self::FAULTS)], $stage];
         }
         usort($jobs, fn ($a, $b) => $b[0] <=> $a[0]);
@@ -531,7 +538,7 @@ class ShowcaseService
             return;
         }
         $this->at('expert', $at->addMinutes(mt_rand(30, 240)));
-        $workflow->recordAssessment($r, ['failure_nature' => $problem, 'action_required' => 'repair', 'estimated_downtime_hours' => $down, 'estimated_labour_cost' => round($cost * .3), 'estimated_material_cost' => round($cost * .7)]);
+        $workflow->recordAssessment($r, ['failure_nature' => $problem, 'action_required' => 'repair', 'estimated_downtime_hours' => $down, 'estimated_labour_cost' => round($cost * .3), 'estimated_material_cost' => round($cost * .7)], $asset && !$spare && mt_rand(0, 2) === 0 ? [['spare_id' => null, 'spare_name' => ['Mechanical seal 25 mm', 'Coupling rubber', 'Oil seal 40 mm'][mt_rand(0, 2)], 'quantity' => 1, 'estimated_cost' => 450]] : []);
         if ($stop === 2) {
             return;
         }
@@ -563,10 +570,18 @@ class ShowcaseService
         $orders->start($order->fresh());
         if ($until === 'hold') {
             $this->at($technician, $at->addMinutes(70));
-            $orders->hold($order->fresh(), 'Waiting for the spare part');
+            $orders->hold($order->fresh(), 'Waiting for the spare part', 'part', $spare ? Spare::where('code', $spare)->value('id') : null);
         }
         if ($stop === 4) {
             return;
+        }
+        // Every fourth repair has to wait, mostly for a spare part
+        if ($until === 'closed' && mt_rand(1, 4) === 1) {
+            $for = ['part', 'part', 'part', 'supplier', 'people', 'permit'][mt_rand(0, 5)];
+            $this->at($technician, $at->addMinutes(40));
+            $orders->hold($order->fresh(), ['part' => 'The part is not in the store', 'supplier' => 'The supplier comes tomorrow', 'people' => 'Helper is on another job', 'permit' => 'Permit is not signed yet'][$for], $for, $spare ? Spare::where('code', $spare)->value('id') : null);
+            $this->at($technician, $at->addMinutes($for === 'part' ? mt_rand(900, 5200) : mt_rand(120, 1500)));
+            $orders->start($order->fresh());
         }
         $this->at($technician, $at->addMinutes((int) max(60, $down * 60)));
         if ($spare && ($item = Spare::where('code', $spare)->first()) && $item->current_stock >= 2) {
@@ -664,6 +679,19 @@ class ShowcaseService
                 }
             }
         }
+        // Some departments keep their own tools
+        $own = [[$this->users['electrician']->department_id ?? null, ['electric', 'measure']], [$this->users['depthead']->department_id, ['hand', 'safety']]];
+        foreach ($this->companies() as $c => $entity) {
+            foreach ($own as $o => [$department, $kinds]) {
+                foreach ($department ? array_slice(array_values(array_filter(Tool::COMMON, fn ($t) => in_array($t[2], $kinds))), 0, 9) : [] as $i => [$name, $size, $kind, $needed]) {
+                    $this->at('store', $this->now->copy()->subMonths(5));
+                    $tool = Tool::create(['entity_id' => $entity, 'department_id' => $department, 'name' => $name, 'size' => $size, 'kind' => $kind, 'needed_qty' => max(1, intdiv($needed, 2)), 'place' => 'Cupboard ' . ($o + 1)]);
+                    if (($i + $c) % 4 !== 1) {
+                        $service->add($tool, $tool->needed_qty, 'First count');
+                    }
+                }
+            }
+        }
         Carbon::setTestNow($this->now);
     }
 
@@ -744,17 +772,96 @@ class ShowcaseService
                     $this->meeting('amc', 'Renew the electrical contract', $this->now->copy()->subDays(4)->setTime(15, 0), ['amc_id' => $amc->id, 'vendor_id' => $supplier, 'entity_id' => $entity], "The contract ends this month.\nOne of four visits was missed.", 'Renew for one year, with a penalty for missed visits.', [['Ask the supplier for a new offer', 'Mahesh', 2, false], ['Make a list of panels to add', 'Elan', 6, false]]);
                 }
             }
+            // The machine that broke most: a meeting about its repair, and one with the party
+            $bad = WorkOrder::withoutGlobalScopes()->where('entity_id', $entity)->whereNotNull('asset_id')->where('status', 'closed')->selectRaw('asset_id, COUNT(*) as n, MAX(id) as last')->groupBy('asset_id')->orderByDesc('n')->limit(2)->get();
+            foreach ($bad as $n => $row) {
+                $job = WorkOrder::withoutGlobalScopes()->find($row->last);
+                $name = Asset::withoutGlobalScopes()->find($row->asset_id)->name;
+                $n === 0
+                    ? $this->meeting('repair', $name . ': why does it break again?', $this->now->copy()->subDays(6)->setTime(12, 0), ['entity_id' => $entity, 'work_order_id' => $job->id, 'request_id' => $job->request_id, 'department_id' => $job->department_id, 'next_on' => $this->now->copy()->addDays(8)->toDateString()], "The machine broke down several times with the same problem.\nThe old part was repaired each time, never changed.", 'Change the part now and keep one in stock. Service every month.', [['Order the part and one for the store', 'Sheetal', 4, false], ['Make a monthly service plan', 'Mahesh', 8, false]], [$row->asset_id])
+                    : $this->meeting('supplier', 'Visit of the party for ' . $name, $this->now->copy()->subDays(18)->setTime(16, 0), ['entity_id' => $entity, 'vendor_id' => $vendor(1), 'department_id' => $job->department_id], "The party looked at the machine.\nThey offer a new gearbox, or a repair of the old one.", 'They send two offers this week.', [['Ask for both offers in writing', 'Bhavna', 5, true], ['Compare with a new machine', 'Mahesh', 12, false]], [$row->asset_id]);
+            }
+            $this->meeting('department', 'Work plan of the department', $this->now->copy()->subDays(9 + $c)->setTime(9, 30), ['entity_id' => $entity, 'department_id' => $this->users['depthead']->department_id], "Material came late on two days.\nTwo people are on leave.", 'Material is asked for one day before.', [['Write the material list every evening', 'Ramesh', 3, false]]);
             $this->meeting('other', 'Monthly maintenance meeting', $this->now->copy()->subDays(11 + $c)->setTime(11, 0), ['entity_id' => $entity], "Late services and missing tools were checked.\nThe slow machines were discussed.", 'Late services are finished this week. Tools are counted every month.', [['Finish the late services', 'Sunil', 7, false], ['Count the tools', 'Sheetal', 5, true], ['Check the slow machines', 'Tarun', 18, false]]);
         }
         Carbon::setTestNow($this->now);
     }
 
-    protected function meeting(string $kind, string $title, Carbon $at, array $links, string $discussion, string $decision, array $actions): void
+    protected function meeting(string $kind, string $title, Carbon $at, array $links, string $discussion, string $decision, array $actions, array $machines = []): void
     {
         $this->at('manager', $at);
         $meeting = Meeting::create($links + ['meeting_no' => DocumentNumberService::next('meeting'), 'kind' => $kind, 'title' => $title, 'held_at' => now(), 'place' => 'Office', 'people' => "Mahesh (Maintenance)\nBhavna (Accounts)\nSheetal (Store)\nSunil (Workshop)", 'discussion' => $discussion, 'decision' => $decision, 'created_by' => Auth::id()]);
+        $meeting->assets()->sync($machines ?: ($meeting->amc ? $meeting->amc->assets->modelKeys() : []));
         foreach ($actions as [$task, $person, $days, $done]) {
             $meeting->actions()->create(['task' => $task, 'person' => $person, 'due_date' => $at->copy()->addDays($days)->toDateString(), 'done_at' => $done ? $at->copy()->addDays($days) : null]);
+        }
+    }
+
+    /** The store was counted yesterday and some parts are nearly gone, so "What to buy" has something to say. */
+    protected function runsOut(): void
+    {
+        $this->at('store', $this->now->copy()->subDay());
+        foreach (['DS-05' => 0, 'DS-02' => 1, 'DS-03' => 1, 'DS-06' => 2] as $code => $left) {
+            $spare = Spare::where('code', $code)->first();
+            if ($spare->current_stock > $left) {
+                app(StockLedgerService::class)->record(['spare_id' => $spare->id, 'type' => 'adjustment_out', 'quantity' => $spare->current_stock - $left, 'transaction_date' => now()->toDateString(), 'reference_no' => 'COUNT', 'remarks' => 'Found when counting']);
+            }
+        }
+        Carbon::setTestNow($this->now);
+    }
+
+    /** A few sample photos and papers, so the file boxes are not empty. */
+    protected function papers(): void
+    {
+        if (!function_exists('imagecreatetruecolor')) {
+            return;
+        }
+        $add = function ($model, string $name, string $kind, ?string $stage, string $who) {
+            $image = imagecreatetruecolor(640, 440);
+            imagefill($image, 0, 0, imagecolorallocate($image, ...['photo' => [203, 209, 143], 'bill' => [255, 255, 255], 'quotation' => [240, 244, 250], 'report' => [250, 246, 236]][$kind] ?? [232, 238, 228]));
+            $ink = imagecolorallocate($image, 3, 38, 28);
+            imagestring($image, 5, 40, 40, 'SAMPLE', $ink);
+            imagestring($image, 5, 40, 80, $name, $ink);
+            for ($y = 140; $y < 380; $y += 30) {
+                imageline($image, 40, $y, 600, $y, imagecolorallocate($image, 150, 160, 150));
+            }
+            ob_start();
+            imagejpeg($image, null, 80);
+            $data = ob_get_clean();
+            imagedestroy($image);
+            $path = 'pm/' . strtolower(class_basename($model)) . '/' . $model->getKey() . '/' . Str::random(20) . '.jpg';
+            Storage::disk('local')->put($path, $data);
+            $model->attachments()->create(['category' => $kind, 'title' => $name, 'file_name' => Str::slug($name) . '.jpg', 'file_path' => $path, 'disk' => 'local', 'stage' => $stage, 'mime_type' => 'image/jpeg', 'file_size' => strlen($data), 'uploaded_by' => $this->users[$who]->id]);
+        };
+        $requests = MaintenanceRequest::withoutGlobalScopes()->latest('id')->limit(40)->get();
+        foreach ($requests as $i => $r) {
+            if ($i % 2 === 0) {
+                $add($r, 'Photo of the problem', 'photo', 'raised', 'employee');
+                $add($r, 'Second photo from the side', 'photo', 'raised', 'employee');
+            }
+            if ($r->inspections()->exists() && $i % 3 === 0) {
+                $add($r->inspections()->first(), 'Photo from the check', 'photo', 'inspection', 'inspector');
+            }
+            if ($r->assessments()->exists() && $i % 3 === 1) {
+                $add($r->assessments()->first(), 'Price from the supplier', 'quotation', 'assessment', 'expert');
+            }
+        }
+        foreach (WorkOrder::withoutGlobalScopes()->where('status', 'closed')->latest('id')->limit(12)->get() as $w) {
+            $add($w, 'After the repair', 'after_photo', 'repair', 'technician');
+            $add($w, 'Bill for the parts', 'bill', 'repair', 'technician');
+        }
+        foreach (Purchase::withoutGlobalScopes()->whereIn('status', ['received', 'ordered'])->get() as $p) {
+            $add($p, 'Bill from the supplier', 'bill', null, 'store');
+        }
+        foreach (Meeting::withoutGlobalScopes()->whereIn('kind', ['repair', 'amc', 'supplier'])->get() as $m) {
+            $add($m, 'Signed meeting notes', 'document', null, 'manager');
+        }
+        foreach (AmcContract::withoutGlobalScopes()->get() as $a) {
+            $add($a, 'Signed contract', 'contract', null, 'manager');
+        }
+        foreach ($this->machines->take(25) as $a) {
+            $add($a, 'Machine manual, first page', 'manual', null, 'supervisor');
+            $add($a, 'Name plate', 'photo', null, 'supervisor');
         }
     }
 

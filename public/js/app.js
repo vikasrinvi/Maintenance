@@ -281,6 +281,71 @@ document.addEventListener('DOMContentLoaded', function () {
         box.append(search, list); select.hidden = true; select.after(box);
     });
 
+    // Parts of a form that belong to one choice: [data-show-for] holds the radios, [data-for="value"] the parts
+    document.querySelectorAll('[data-show-for]').forEach(function (box) {
+        var form = box.closest('form'), show = function () {
+            var on = box.querySelector('input:checked');
+            form.querySelectorAll('[data-for]').forEach(function (el) { el.hidden = !on || el.dataset.for.split(',').indexOf(on.value) < 0; });
+        };
+        box.addEventListener('change', show); show();
+    });
+
+    document.querySelectorAll('[data-check-all]').forEach(function (all) {
+        all.addEventListener('change', function () { all.closest('form').querySelectorAll('tbody input[type=checkbox]').forEach(function (c) { c.checked = all.checked; }); });
+    });
+
+    // Upload box: files are collected one after another, each with its own name and kind. Big photos are
+    // made smaller first, so they go through on a slow phone connection
+    document.querySelectorAll('[data-files]').forEach(function (box) {
+        var input = box.querySelector('input[type=file]'), list = box.querySelector('.files-list'), note = box.querySelector('.files-note'), row = box.querySelector('template'), add = box.querySelector('.files-add');
+        if (!window.DataTransfer || !row) return;
+        var field = box.dataset.field, max = box.dataset.max * 1024, total = box.dataset.total * 1024, most = +box.dataset.count, items = [], busy = Promise.resolve(), waiting = 0, form = input.form;
+        var kinds = input.accept.split(',');
+        input.classList.add('files-real'); add.hidden = false;
+        input.addEventListener('focus', function () { add.classList.add('focus'); }); input.addEventListener('blur', function () { add.classList.remove('focus'); });
+        function say(what, name) {
+            note.hidden = !what; note.querySelectorAll('[data-note]').forEach(function (n) { n.hidden = n.dataset.note !== what; }); note.querySelector('b').textContent = name || '';
+        }
+        function smaller(file) {
+            if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 1200 * 1024 || !window.createImageBitmap) return Promise.resolve(file);
+            return createImageBitmap(file, { imageOrientation: 'from-image' }).then(function (img) {
+                var part = Math.min(1, 2200 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+                c.width = Math.round(img.width * part); c.height = Math.round(img.height * part);
+                var ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
+                return new Promise(function (done) { c.toBlob(function (b) { done(b && b.size < file.size ? new File([b], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : file); }, 'image/jpeg', .85); });
+            }).catch(function () { return file; });
+        }
+        function paint() {
+            var bag = new DataTransfer(); items.forEach(function (i) { bag.items.add(i.file); }); input.files = bag.files;
+            items.forEach(function (i, n) {
+                i.row.querySelector('input').name = 'file_names[' + field + '][' + n + ']';
+                var kind = i.row.querySelector('select'); if (kind) kind.name = 'file_types[' + field + '][' + n + ']';
+            });
+        }
+        function take(file) {
+            var size = items.reduce(function (s, i) { return s + i.file.size; }, 0);
+            if (kinds.indexOf('.' + file.name.split('.').pop().toLowerCase()) < 0) return say('kind', file.name);
+            if (file.size > max) return say('big', file.name);
+            if (items.length >= most || (total && size + file.size > total)) return say('many');
+            var line = row.content.firstElementChild.cloneNode(true), item = { file: file, row: line }, kind = line.querySelector('select');
+            line.querySelector('input').value = /^(image|img[-_ ]?\d*|dsc[-_ ]?\d*|photo|pxl.*|\d[\d_-]*|whatsapp image.*)$/i.test(file.name.replace(/\.\w+$/, '')) ? '' : file.name.replace(/\.\w+$/, '');
+            if (/^image\//.test(file.type)) { var pic = document.createElement('img'); pic.alt = ''; pic.src = URL.createObjectURL(file); line.querySelector('.files-pic').replaceChildren(pic); }
+            else if (kind && kind.value === 'photo') kind.value = 'document';
+            line.querySelector('button').addEventListener('click', function () { items.splice(items.indexOf(item), 1); line.remove(); say(); paint(); });
+            line.querySelector('input').addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+            items.push(item); list.append(line); paint();
+        }
+        input.addEventListener('change', function () {
+            var chosen = Array.from(input.files); say(); waiting++; paint();
+            busy = chosen.reduce(function (before, file) { return before.then(function () { return smaller(file); }).then(take); }, busy).then(function () { waiting--; });
+        });
+        // Sent before all photos are ready: wait, then send
+        if (form) form.addEventListener('submit', function (e) {
+            if (!waiting || e.defaultPrevented) return;
+            e.preventDefault(); var by = e.submitter; busy.then(function () { form.requestSubmit(by || undefined); });
+        });
+    });
+
     // Filters take a whole phone screen, so they start closed there
     if (window.matchMedia('(max-width: 767.98px)').matches) {
         document.querySelectorAll('form.filter-bar').forEach(function (form) {

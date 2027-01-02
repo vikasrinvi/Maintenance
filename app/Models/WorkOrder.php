@@ -39,11 +39,32 @@ class WorkOrder extends Model
         'cancelled'            => 'Cancelled',
     ];
 
+    /** Step of the request a file belongs to when it is added now. */
+    public function fileStage(): string
+    {
+        return match ($this->status) {
+            'open', 'assigned'                  => 'assignment',
+            'verification_pending', 'completed' => 'verification',
+            'closed'                            => 'closed',
+            default                             => 'repair',
+        };
+    }
+
     // ---------------------------------------------------------------- Relations
 
     public function request(): BelongsTo
     {
         return $this->belongsTo(MaintenanceRequest::class, 'request_id');
+    }
+
+    public function holds(): HasMany
+    {
+        return $this->hasMany(WorkOrderHold::class)->latest('started_at');
+    }
+
+    public function meetings(): HasMany
+    {
+        return $this->hasMany(Meeting::class)->latest('held_at');
     }
 
     public function asset(): BelongsTo

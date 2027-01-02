@@ -95,7 +95,9 @@ class User extends Authenticatable
         if ($this->isSuperAdmin()) {
             return true;
         }
-        return in_array($permission, $this->permissionNames());
+        $names = $this->permissionNames();
+        // Who runs the purchases can of course also ask for one
+        return in_array($permission, $names) || ($permission === 'pm.purchase.ask' && in_array('pm.purchase.manage', $names));
     }
 
     public function hasAnyPermission(array $permissions): bool

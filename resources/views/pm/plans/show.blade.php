@@ -43,6 +43,7 @@
     <div class="col-xl-4">
         <div class="card"><div class="card-header">Checklist: {{ $plan->checklist?->name ?? 'None' }}</div>
             <ol class="list-group list-group-numbered list-group-flush">@forelse($plan->checklist?->items ?? [] as $i)<li class="list-group-item small">{{ $i->item_text }}</li>@empty<li class="list-group-item text-muted small">No checklist attached</li>@endforelse</ol></div>
+        @include('partials.files', ['of' => $plan, 'type' => 'manual', 'canDelete' => auth()->user()->hasPermission('pm.pm.manage')])
         <div class="card"><div class="card-header">History</div><div class="card-body">@include('partials.history', ['history' => $plan->history])</div></div>
     </div>
 </div>

@@ -11,12 +11,14 @@ use App\Models\User;
 use App\Models\Vendor;
 use App\Models\VendorService;
 use App\Models\WorkOrder;
+use App\Models\WorkOrderHold;
 use App\Models\WorkOrderTask;
 use App\Services\AttachmentService;
 use App\Services\EntityContext;
 use App\Services\WorkOrderService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Validation\Rule;
 
 class WorkOrderController extends Controller
 {
@@ -91,7 +93,7 @@ class WorkOrderController extends Controller
     public function show(WorkOrder $workOrder)
     {
         $workOrder->load(['request.requester', 'request.latestAssessment.spares.spare', 'asset', 'department', 'team', 'technician', 'vendor', 'verifier', 'closer',
-            'tasks', 'labour.user', 'verifications.verifier', 'stockTransactions.spare', 'stockTransactions.user', 'permits', 'pmSchedule.plan.checklist.items', 'pmLog', 'attachments.uploader', 'history.user', 'vendorServices.vendor', 'purchases']);
+            'tasks', 'labour.user', 'verifications.verifier', 'stockTransactions.spare', 'stockTransactions.user', 'permits', 'pmSchedule.plan.checklist.items', 'pmLog', 'attachments.uploader', 'history.user', 'vendorServices.vendor', 'purchases', 'meetings', 'holds.spare']);
 
         return view('work-orders.show', [
             'wo'          => $workOrder,
@@ -140,8 +142,9 @@ class WorkOrderController extends Controller
     public function hold(Request $request, WorkOrder $workOrder)
     {
         $this->authorizeTechnician($workOrder);
-        $data = $request->validate(['hold_reason' => 'required|string|min:3|max:1000'] + AttachmentService::stepRules());
-        $this->service->hold($workOrder, $data['hold_reason']);
+        $data = $request->validate(['waiting_for' => ['nullable', Rule::in(array_keys(WorkOrderHold::REASONS))], 'spare_id' => 'nullable|exists:pm_spares,id', 'hold_reason' => 'nullable|required_without:waiting_for|string|max:1000'] + AttachmentService::stepRules());
+        $for = $data['waiting_for'] ?? 'other';
+        $this->service->hold($workOrder, $data['hold_reason'] ?? 'Waiting: ' . WorkOrderHold::REASONS[$for], $for, isset($data['spare_id']) ? (int) $data['spare_id'] : null);
         AttachmentService::storeStep($workOrder, $request, 'repair');
         flash_toast('warning', 'Work order put on hold.');
         return back();
@@ -251,16 +254,11 @@ class WorkOrderController extends Controller
         // Also allowed after closing, because vendor bills often come later
         $data = $request->validate([
             'category'      => 'required|in:before_photo,after_photo,' . implode(',', array_keys(\App\Models\Attachment::TYPES)),
-            'attachments'   => 'nullable|required_without:note|array|max:10',
+            'attachments'   => 'nullable|required_without:note|array|max:' . AttachmentService::MAX_FILES,
             'attachments.*' => AttachmentService::rule(),
             'note'          => 'nullable|string|max:2000',
         ]);
-        $stage = match ($workOrder->status) {
-            'open', 'assigned' => 'assignment',
-            'verification_pending', 'completed' => 'verification',
-            'closed' => 'closed',
-            default => 'repair',
-        };
+        $stage = $workOrder->fileStage();
         $files = $request->file('attachments', []);
         AttachmentService::storeMany($workOrder, $files, $data['category'], $stage);
         $text = trim(($data['note'] ?? '') . (count($files) ? ' [' . count($files) . ' file(s) added]' : ''));

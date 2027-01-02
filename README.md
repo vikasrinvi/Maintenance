@@ -582,3 +582,21 @@ Upgrade: `php artisan migrate`, then `php artisan optimize:clear`.
 * **v1.1 (Dec 2026)** – see section 14.
 
 * **v1.0 (Nov 2026)** – Initial complete system: all 18 modules of the specification, RBAC, 13 migrations, seeders with demo factory data, scheduler command, 35 reports with CSV/PDF/print, feature tests.
+
+## 20. Version 2.3: files, meetings, departments, stock and analysis
+
+After `git pull` run `php artisan migrate`. It also adds the new rights and settings.
+
+| What | Where |
+|---|---|
+| Several files at every step and on every record, each with its own name and kind. Names can be changed later. Big photos are made smaller on the phone first | `partials/step-files` (in forms), `partials/files` (card on a page), list of records in `Attachment::OWNERS` |
+| Meeting notes from one menu, or from a repair, contract, supplier, purchase or machine. Linked to one or more machines | **Meetings**, `MeetingController`, `Meeting::FROM` |
+| Tools belong to a department or to the common store | **Tools**, `pm_tools.department_id` |
+| What to buy, how many to keep, usual problems, what repairs waited for | **Tools and store > What to buy and keep**, `StockAdviceService` (formulas on top of the file) |
+| Every machine page starts with the machine in short | `MachineStoryService` |
+| Analysis report: conclusions, then the figures behind them. Print, PDF, Excel | **Reports > Analysis report**, `AnalysisService` |
+| Other departments: a department head sees and manages only the own tools, meetings, purchases and registers. New role *Department User* for the staff | `RolePermissionSeeder::DEPARTMENT_WORK`, rights `pm.purchase.ask`, `pm.stock.advice` |
+| Small repairs can start without an approval, up to an amount. **Off** until an amount is written | **General settings**, `pm.small_repair_limit` |
+
+**Upload size:** PHP often allows only 2 MB a file. With Valet, Herd or another PHP-FPM server `public/.user.ini` raises it. With `php artisan serve` set `upload_max_filesize = 12M` and `post_max_size = 100M` in `php.ini` (`php --ini` shows where it is).
+

@@ -4,11 +4,13 @@
 @section('breadcrumb')<li class="breadcrumb-item"><a href="{{ route('assets.index') }}">Machines</a></li><li class="breadcrumb-item active">{{ $asset->asset_code }}</li>@endsection
 @section('page-actions')
 @can('pm.requests.create')<a href="{{ route('requests.create', ['asset_id' => $asset->id]) }}" class="btn btn-outline-danger btn-sm"><i class="bi bi-exclamation-octagon me-1"></i> Raise Request</a>@endcan
+@can('pm.meetings.manage')<a href="{{ route('meetings.create', ['asset_id' => $asset->id]) }}" class="btn btn-light border btn-sm"><i class="bi bi-people"></i> Write meeting notes</a>@endcan
 @can('pm.assets.edit')<a href="{{ route('assets.edit', $asset) }}" class="btn btn-primary btn-sm"><i class="bi bi-pencil me-1"></i> Edit</a>@endcan
 @can('pm.assets.delete')<form method="POST" action="{{ route('assets.destroy', $asset) }}" data-confirm="Delete this asset?">@csrf @method('DELETE')<button class="btn btn-outline-secondary btn-sm"><i class="bi bi-trash"></i></button></form>@endcan
 @endsection
 
 @section('content')
+@include('assets._story')
 <div class="row g-3">
     <div class="col-xl-8">
         <div class="card">
@@ -53,7 +55,7 @@
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-bom">Spare Parts BOM <span class="badge text-bg-light">{{ $asset->bomItems->count() }}</span></button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-readings">Running Hours</button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-capacity">Processes and runs</button></li>
-            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-docs">Documents <span class="badge text-bg-light">{{ $asset->attachments->count() }}</span></button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-docs">Papers and photos <span class="badge text-bg-light">{{ $papers->count() }}</span></button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-audit">Audit</button></li>
         </ul>
 
@@ -190,20 +192,7 @@
 
             {{-- Documents --}}
             <div class="tab-pane fade" id="tab-docs">
-                <div class="card">
-                    <div class="card-header">Documents &amp; Photos</div>
-                    <div class="card-body">
-                        @can('pm.assets.edit')
-                        <form method="POST" action="{{ route('assets.documents.store', $asset) }}" enctype="multipart/form-data" class="row g-2 align-items-end mb-3 border-bottom pb-3">@csrf
-                            <div class="col-md-3"><label class="form-label small">Document type</label>
-                                <select name="category" class="form-select form-select-sm">@foreach(['manual' => 'Machine Manual', 'drawing' => 'Technical Drawing', 'purchase' => 'Purchase Document', 'warranty' => 'Warranty', 'installation' => 'Installation Report', 'inspection' => 'Inspection Report', 'electrical' => 'Electrical Diagram', 'safety' => 'Safety Document', 'photo' => 'Maintenance Photograph', 'document' => 'Other'] as $k => $v)<option value="{{ $k }}">{{ $v }}</option>@endforeach</select></div>
-                            <div class="col-md-7"><label class="form-label small">Files</label><input type="file" name="attachments[]" class="form-control form-control-sm" multiple required></div>
-                            <div class="col-md-2"><button class="btn btn-sm btn-primary w-100"><i class="bi bi-upload me-1"></i> Upload</button></div>
-                        </form>
-                        @endcan
-                        @include('partials.attachments', ['attachments' => $asset->attachments, 'canDelete' => auth()->user()->hasPermission('pm.assets.edit')])
-                    </div>
-                </div>
+                @include('partials.files', ['of' => $asset, 'files' => $papers, 'from' => true, 'type' => 'manual', 'canDelete' => auth()->user()->hasPermission('pm.assets.edit')])
             </div>
 
             <div class="tab-pane fade" id="tab-audit"><div class="card"><div class="card-body">@include('partials.history', ['history' => $asset->history])</div></div></div>

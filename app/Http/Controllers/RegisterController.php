@@ -29,7 +29,7 @@ class RegisterController extends Controller
         $points = $register->points()->where('is_active', true)->with('entity')->get();
         $entries = RegisterEntry::whereIn('point_id', $points->modelKeys())->whereDate('entry_date', $date)->with(['user', 'request'])->get()->keyBy('point_id');
 
-        return view('registers.show', ['register' => $register, 'date' => $date, 'points' => $points, 'entries' => $entries,
+        return view('registers.show', ['register' => $register, 'date' => $date, 'points' => $points, 'entries' => $entries, 'papers' => $register->papersOf($date),
             // Remarks used before, to pick instead of typing
             'remarks' => RegisterEntry::whereIn('point_id', $points->modelKeys())->whereNotNull('note')->where('entry_date', '>=', today()->subDays(90))->selectRaw('note, COUNT(*) as n')->groupBy('note')->orderByDesc('n')->limit(12)->pluck('note')]);
     }

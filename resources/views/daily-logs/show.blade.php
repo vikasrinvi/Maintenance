@@ -21,7 +21,7 @@
         <dt>Abnormal Conditions</dt><dd class="{{ $log->abnormal_conditions ? 'text-danger' : '' }}">{{ $log->abnormal_conditions ?? '-' }}</dd>
         <dt>Remarks</dt><dd>{{ $log->remarks ?? '-' }}</dd>
         <dt>Entered By</dt><dd>{{ $log->creator?->name }} · {{ show_datetime($log->created_at) }}</dd>
-    </dl>@include('partials.attachments', ['attachments' => $log->attachments])</div></div>
+    </dl></div></div>@include('partials.files', ['of' => $log, 'type' => 'photo', 'canDelete' => auth()->user()->hasPermission('pm.logs.manage')])
 </div>
 <div class="col-lg-4"><div class="card"><div class="card-header">Audit</div><div class="card-body">@include('partials.history', ['history' => $log->history])</div></div></div></div>
 @endsection

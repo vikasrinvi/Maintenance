@@ -14,8 +14,7 @@
         <dt>Last Inspection</dt><dd>{{ show_date($compliance->last_inspection_date) }} ({{ $compliance->result ? ucfirst($compliance->result) : '-' }})</dd>
         <dt>Next Due</dt><dd class="fw-semibold {{ $compliance->status === 'overdue' ? 'text-danger' : '' }}">{{ show_date($compliance->next_due_date) }}</dd>
         <dt>Current Certificate</dt><dd>{{ $compliance->certificate_no ?? '-' }}</dd>
-    </dl>@if($compliance->remarks)<p class="small text-muted">{{ $compliance->remarks }}</p>@endif
-    @if($compliance->attachments->isNotEmpty())@include('partials.attachments', ['attachments' => $compliance->attachments])@endif</div></div>
+    </dl>@if($compliance->remarks)<p class="small text-muted">{{ $compliance->remarks }}</p>@endif</div></div>
 
     @can('pm.compliance.manage')
     <div class="card border-primary"><div class="card-header bg-primary text-white">Record New Inspection</div><div class="card-body"><form method="POST" action="{{ route('compliances.records.store', $compliance) }}" enctype="multipart/form-data" class="row g-3">@csrf
@@ -34,5 +33,5 @@
         <thead><tr><th>Date</th><th>Result</th><th>Certificate</th><th>Agency</th><th>Next Due</th><th>Files</th><th>By</th></tr></thead>
         <tbody>@forelse($compliance->records as $r)<tr><td>{{ show_date($r->inspection_date) }}</td><td>{!! status_badge($r->result) !!}</td><td>{{ $r->certificate_no }}</td><td class="small">{{ $r->agency }}</td><td>{{ show_date($r->next_due_date) }}</td><td>@foreach($r->attachments as $f)<a href="{{ route('attachments.download', $f) }}" class="btn btn-sm btn-light" title="{{ $f->file_name }}"><i class="bi bi-file-earmark-arrow-down"></i></a>@endforeach</td><td class="small">{{ $r->recorder?->name }}</td></tr>@empty<tr><td colspan="7" class="text-muted small text-center py-3">No inspections recorded</td></tr>@endforelse</tbody></table></div></div>
 </div>
-<div class="col-xl-4"><div class="card"><div class="card-header">History</div><div class="card-body">@include('partials.history', ['history' => $compliance->history])</div></div></div></div>
+<div class="col-xl-4">@include('partials.files', ['of' => $compliance, 'type' => 'certificate', 'canDelete' => auth()->user()->hasPermission('pm.compliance.manage')])<div class="card"><div class="card-header">History</div><div class="card-body">@include('partials.history', ['history' => $compliance->history])</div></div></div></div>
 @endsection

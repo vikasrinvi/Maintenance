@@ -34,4 +34,5 @@
 @if($may)<div class="save-bar"><button class="btn btn-success btn-lg px-5">Save</button></div>@endif
 </form>
 @endif
+@include('partials.files', ['of' => $register, 'files' => $papers, 'stage' => $date->toDateString(), 'title' => 'Papers of this day', 'type' => 'report'])
 @endsection

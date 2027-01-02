@@ -9,9 +9,10 @@
         @php $late = $v->status === 'scheduled' && $v->scheduled_date->lt(today()); @endphp
         <div class="list-row flex-wrap"><span class="grow"><strong>{{ show_date($v->scheduled_date) }}</strong>@if($v->actual_date)<small class="d-block text-muted">Came on {{ show_date($v->actual_date) }}</small>@endif @if($v->work_done)<span class="d-block">{{ $v->work_done }}</span>@endif</span>
             @if($late)<span class="badge text-bg-danger">Not come yet</span>@else{!! status_badge($v->status) !!}@endif
-            @can('pm.amc.manage')@if($v->status === 'scheduled')<details class="more w-100"><summary>Write the visit</summary><form method="POST" action="{{ route('amc.visits.complete', [$amc, $v]) }}" class="row g-3 pt-2">@csrf
+            @can('pm.amc.manage')@if($v->status === 'scheduled')<details class="more w-100"><summary>Write the visit</summary><form method="POST" action="{{ route('amc.visits.complete', [$amc, $v]) }}" enctype="multipart/form-data" class="row g-3 pt-2">@csrf
                 <div class="col-sm-4"><label class="form-label" for="on{{ $v->id }}">Date</label><input type="date" id="on{{ $v->id }}" name="actual_date" value="{{ today()->toDateString() }}" class="form-control" required></div>
                 <div class="col-sm-8"><label class="form-label" for="did{{ $v->id }}">What did they do?</label><input id="did{{ $v->id }}" name="work_done" class="form-control"></div>
+                <div class="col-12">@include('partials.step-files', ['type' => 'report', 'label' => 'Service report, bill or photo'])</div>
                 <div class="col-12 d-flex flex-wrap gap-2"><button name="status" value="completed" class="btn btn-success">They came</button><button name="status" value="missed" class="btn btn-outline-danger">They did not come</button></div></form></details>@endif @endcan</div>
         @empty<p class="p-3 mb-0 text-muted">No visits planned yet.</p>@endforelse</div>
         @can('pm.amc.manage')<details class="more border-top"><summary class="card-body">Plan one more visit</summary><form method="POST" action="{{ route('amc.visits.store', $amc) }}" class="card-body pt-0 row g-3">@csrf
@@ -27,13 +28,14 @@
             @endif @if($s->repeat_failure)<small class="text-danger d-block">Same problem came again</small>@endif</span>
             <span class="text-end">{{ money($s->cost, 0) }}<small class="d-block text-muted">{{ [1 => 'Very bad', 'Bad', 'Fair', 'Good', 'Very good'][$s->work_quality] ?? '' }}</small></span></div>
         @empty<p class="p-3 mb-0 text-muted">No repairs written yet.</p>@endforelse</div>
-        @can('pm.amc.manage')<details class="more border-top"><summary class="card-body">Write a repair</summary><form method="POST" action="{{ route('amc.services.store', $amc) }}" class="card-body pt-0 row g-3">@csrf
+        @can('pm.amc.manage')<details class="more border-top"><summary class="card-body">Write a repair</summary><form method="POST" action="{{ route('amc.services.store', $amc) }}" enctype="multipart/form-data" class="card-body pt-0 row g-3">@csrf
             <div class="col-sm-4"><label class="form-label" for="s1">Date</label><input type="date" id="s1" name="service_date" class="form-control" value="{{ today()->toDateString() }}" required></div>
             <div class="col-sm-4"><label class="form-label" for="s2">Came after how many hours?</label><input type="number" min="0" step="0.5" id="s2" name="response_hours" class="form-control"></div>
             <div class="col-sm-4"><label class="form-label" for="s3">Repaired after how many hours?</label><input type="number" min="0" step="0.5" id="s3" name="resolution_hours" class="form-control"></div>
             <div class="col-sm-4"><label class="form-label" for="s4">How was the work?</label><select id="s4" name="work_quality" class="form-select">@foreach([5 => 'Very good', 4 => 'Good', 3 => 'Fair', 2 => 'Bad', 1 => 'Very bad'] as $n => $word)<option value="{{ $n }}" @selected($n === 4)>{{ $word }}</option>@endforeach</select></div>
             <div class="col-sm-4"><label class="form-label" for="s5">Cost</label><input type="number" min="0" step="0.01" id="s5" name="cost" class="form-control" value="0"></div>
             <div class="col-sm-4"><label class="form-label" for="s6">Remarks</label><input id="s6" name="feedback" class="form-control"></div>
+            <div class="col-12">@include('partials.step-files', ['type' => 'bill', 'label' => 'Bill, report or photo'])</div>
             <div class="col-12"><div class="form-check"><input type="hidden" name="attended" value="0"><input type="checkbox" name="attended" value="1" class="form-check-input" id="att" checked><label class="form-check-label" for="att">They came</label></div><div class="form-check"><input type="checkbox" name="repeat_failure" value="1" class="form-check-input" id="rep"><label class="form-check-label" for="rep">Same problem came again</label></div></div>
             <div class="col-12"><button class="btn btn-primary">Save</button></div></form></details>@endcan
     </div>
@@ -47,7 +49,8 @@
         <dt>Machines</dt><dd>@foreach($amc->assets as $a)<a href="{{ route('assets.show', $a) }}" class="d-block" data-no-translate>{{ $a->name }}</a>@endforeach</dd>
         @if($amc->scope_of_work)<dt>Work included</dt><dd>{{ $amc->scope_of_work }}</dd>@endif
         @if($amc->service_conditions)<dt>Conditions</dt><dd>{{ $amc->service_conditions }}</dd>@endif
-    </dl>@include('partials.attachments', ['attachments' => $amc->attachments, 'canDelete' => auth()->user()->hasPermission('pm.amc.manage')])</div></div>
+    </dl></div></div>
+    @include('partials.files', ['of' => $amc, 'type' => 'contract', 'canDelete' => auth()->user()->hasPermission('pm.amc.manage')])
 </div>
 <div class="col-xl-4">
     @php $v = $amc->vendor; $rating = $v->slaRating(); $done = $amc->visits->where('status', 'completed')->count(); $missed = $amc->visits->filter(fn ($x) => $x->status === 'missed' || ($x->status === 'scheduled' && $x->scheduled_date->lt(today())))->count(); @endphp
@@ -55,7 +58,7 @@
         <div>{{ $amc->contact_person ?: $v->contact_person }}</div>
         @if($phone = $amc->contact_number ?: $v->phone)<a href="tel:{{ $phone }}" class="btn btn-success my-2"><i class="bi bi-telephone"></i> {{ $phone }}</a>@endif
         <dl class="facts mt-2"><dt>Visits done</dt><dd>{{ $done }} of {{ $amc->visits->count() }}</dd><dt>Visits missed</dt><dd class="{{ $missed ? 'text-danger fw-semibold' : '' }}">{{ $missed }}</dd><dt>Rating</dt><dd>{{ $rating === null ? 'Not rated yet' : $rating . '%' }}</dd></dl></div></div>
-    <div class="card"><div class="card-header"><span>Meeting notes (MOM)</span>@can('pm.meetings.manage')<a href="{{ route('meetings.create', ['amc_id' => $amc->id]) }}" class="small">Write notes</a>@endcan</div><div class="list-rows">@forelse($amc->meetings as $m)<a href="{{ route('meetings.show', $m) }}" class="list-row"><span class="grow">{{ $m->title }}<small class="d-block text-muted">{{ show_date($m->held_at) }}</small></span></a>@empty<p class="p-3 mb-0 text-muted">No meeting notes yet.</p>@endforelse</div></div>
+    @include('partials.meetings', ['of' => $amc, 'from' => 'amc_id'])
     <div class="card"><div class="card-header">History</div><div class="card-body">@include('partials.history', ['history' => $amc->history])</div></div>
 </div></div>
 @endsection

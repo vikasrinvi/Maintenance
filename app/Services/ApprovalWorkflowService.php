@@ -30,6 +30,19 @@ class ApprovalWorkflowService
         $this->assertStatus($request, ['submitted', 'inspection_pending']);
 
         return DB::transaction(function () use ($request, $data, $files, $docType) {
+            $direct = ($data['recommendation'] ?? '') === 'direct';
+            $cost = (float) ($data['small_cost'] ?? 0);
+            unset($data['small_cost']);
+            if ($direct) {
+                $limit = (float) setting('pm.small_repair_limit', 0);
+                if ($limit <= 0 || $cost > $limit) {
+                    throw ValidationException::withMessages(['recommendation' => 'This repair needs an approval.']);
+                }
+                if (setting('pm.block_self_approval', '1') === '1' && $request->requested_by === auth()->id() && !auth()->user()->isSuperAdmin()) {
+                    throw ValidationException::withMessages(['recommendation' => 'You sent this request yourself, so it has to go the normal way.']);
+                }
+                $data['recommendation'] = 'proceed';
+            }
             $inspection = $request->inspections()->create(array_merge($data, [
                 'inspector_id'    => auth()->id(),
                 'inspection_date' => $data['inspection_date'] ?? now(),
@@ -44,6 +57,12 @@ class ApprovalWorkflowService
                 $request->asset?->refreshWorkflowStatus('Request ' . $request->request_no . ' rejected');
                 NotificationService::notifyUser($request->requested_by, 'request_rejected',
                     'Request ' . $request->request_no . ' rejected at inspection', $data['rejection_reason'], route('requests.show', $request), 'danger');
+            } elseif ($direct) {
+                // Small repair: plan and approval are left out, the technician can start
+                $request->update(['status' => 'approved', 'estimated_cost' => $cost, 'approved_cost' => $cost]);
+                $request->logHistory('small_repair', 'Small repair, about ' . money($cost) . '. No approval needed.', $from, 'approved');
+                $order = $this->workOrders->createFromRequest($request);
+                NotificationService::notifyUser($request->requested_by, 'request_approved', 'Request ' . $request->request_no . ': the repair can start', 'Work order ' . $order->wo_no . ' created.', route('requests.show', $request), 'success');
             } else {
                 $request->update(['status' => 'assessment_pending']);
                 $request->logHistory('inspected', 'Inspection recorded. ' . ($data['remarks'] ?? ''), $from, 'assessment_pending');

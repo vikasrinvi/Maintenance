@@ -60,6 +60,11 @@ class Asset extends Model
         return $this->hasMany(Asset::class, 'parent_id')->orderBy('name');
     }
 
+    public function meetings(): BelongsToMany
+    {
+        return $this->belongsToMany(Meeting::class, 'pm_meeting_assets')->latest('held_at');
+    }
+
     public function department(): BelongsTo
     {
         return $this->belongsTo(Department::class);

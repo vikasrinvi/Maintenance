@@ -38,5 +38,5 @@
         <thead><tr><th>Date</th><th>Result</th><th>Certificate</th><th>Agency</th><th>Next Due</th><th>Files</th><th>By</th></tr></thead>
         <tbody>@forelse($calibration->records as $r)<tr><td>{{ show_date($r->calibration_date) }}</td><td>{!! status_badge($r->result) !!}</td><td>{{ $r->certificate_no }}</td><td class="small">{{ $r->agency }}</td><td>{{ show_date($r->next_due_date) }}</td><td>@foreach($r->attachments as $f)<a href="{{ route('attachments.download', $f) }}" class="btn btn-sm btn-light"><i class="bi bi-file-earmark-arrow-down"></i></a>@endforeach</td><td class="small">{{ $r->recorder?->name }}</td></tr>@empty<tr><td colspan="7" class="text-muted small text-center py-3">No calibration records</td></tr>@endforelse</tbody></table></div></div>
 </div>
-<div class="col-xl-4"><div class="card"><div class="card-header">History</div><div class="card-body">@include('partials.history', ['history' => $calibration->history])</div></div></div></div>
+<div class="col-xl-4">@include('partials.files', ['of' => $calibration, 'type' => 'certificate', 'canDelete' => auth()->user()->hasPermission('pm.compliance.manage')])<div class="card"><div class="card-header">History</div><div class="card-body">@include('partials.history', ['history' => $calibration->history])</div></div></div></div>
 @endsection

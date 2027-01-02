@@ -78,7 +78,7 @@ class MaintenanceRequestController extends Controller
 
         $maintenanceRequest->load(['asset', 'component', 'department', 'requester', 'problemCategory', 'emergencyApprover',
             'inspections.inspector', 'inspections.attachments', 'assessments.assessor', 'assessments.vendor', 'assessments.spares.spare', 'assessments.attachments',
-            'approvals.approver', 'workOrders.technician', 'attachments.uploader', 'history.user', 'purchases']);
+            'approvals.approver', 'workOrders.technician', 'attachments.uploader', 'history.user', 'purchases', 'meetings']);
 
         return view('requests.show', [
             'r'       => $maintenanceRequest,

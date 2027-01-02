@@ -155,18 +155,28 @@ class WorkOrderService
                 'actual_start' => $workOrder->actual_start ?? now(),
                 'assigned_to'  => $workOrder->assigned_to ?? auth()->id(),
             ]);
+            $this->endHold($workOrder);
             $workOrder->logHistory('started', 'Work started', $from, 'in_progress');
             $this->moveRequest($workOrder, 'in_progress', 'work_started', 'Work started on ' . $workOrder->wo_no);
         });
     }
 
-    public function hold(WorkOrder $workOrder, string $reason): void
+    /** $waitingFor is a key of WorkOrderHold::REASONS; the waiting time is counted for the reports. */
+    public function hold(WorkOrder $workOrder, string $reason, string $waitingFor = 'other', ?int $spareId = null): void
     {
         $this->assertStatus($workOrder, ['in_progress', 'assigned']);
-        $from = $workOrder->status;
-        $workOrder->update(['status' => 'on_hold', 'hold_reason' => $reason]);
-        $workOrder->logHistory('on_hold', $reason, $from, 'on_hold');
-        $workOrder->request?->logHistory('on_hold', 'Work on hold: ' . $reason);
+        DB::transaction(function () use ($workOrder, $reason, $waitingFor, $spareId) {
+            $from = $workOrder->status;
+            $workOrder->update(['status' => 'on_hold', 'hold_reason' => $reason]);
+            $workOrder->holds()->create(['reason' => $waitingFor, 'spare_id' => $waitingFor === 'part' ? $spareId : null, 'note' => $reason, 'started_at' => now()]);
+            $workOrder->logHistory('on_hold', $reason, $from, 'on_hold');
+            $workOrder->request?->logHistory('on_hold', 'Work on hold: ' . $reason);
+        });
+    }
+
+    protected function endHold(WorkOrder $workOrder): void
+    {
+        $workOrder->holds()->whereNull('ended_at')->update(['ended_at' => now()]);
     }
 
     /** Technician records execution details and marks the job complete. */
@@ -185,6 +195,7 @@ class WorkOrderService
                 'actual_end'  => $actualEnd,
                 'labour_hours'=> $workOrder->labour()->sum('hours') ?: ($data['labour_hours'] ?? 0),
             ]));
+            $this->endHold($workOrder);
             $workOrder->refresh();
             $workOrder->update(['actual_cost' => $this->calculateActualCost($workOrder, $otherCost)]);
 
@@ -269,6 +280,7 @@ class WorkOrderService
         DB::transaction(function () use ($workOrder, $reason) {
             $from = $workOrder->status;
             $workOrder->update(['status' => 'cancelled', 'final_remarks' => $reason, 'closed_by' => auth()->id(), 'closed_at' => now()]);
+            $this->endHold($workOrder);
             $workOrder->logHistory('cancelled', $reason, $from, 'cancelled');
             if ($workOrder->pmSchedule) {
                 $workOrder->pmSchedule->update(['status' => 'skipped']);

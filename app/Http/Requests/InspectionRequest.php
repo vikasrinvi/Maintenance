@@ -25,13 +25,19 @@ class InspectionRequest extends FormRequest
             'temporary_solution' => 'nullable|string|max:2000',
             'required_action'    => 'nullable|string|max:2000',
             'remarks'            => 'nullable|string|max:2000',
-            'recommendation'     => 'required|in:proceed,reject',
+            'recommendation'     => 'required|in:proceed,direct,reject',
+            'small_cost'         => 'required_if:recommendation,direct|nullable|numeric|min:0|max:' . (float) setting('pm.small_repair_limit', 0),
             'rejection_reason'   => 'required_if:recommendation,reject|nullable|string|max:1000',
         ] + AttachmentService::stepRules();
     }
 
+    public function messages(): array
+    {
+        return ['small_cost.required_if' => 'Please write about how much it will cost.', 'small_cost.max' => 'This costs too much for a small repair. Please choose "Needs a repair plan and price".', 'rejection_reason.required_if' => 'Please write why no repair is needed.'];
+    }
+
     protected function prepareForValidation(): void
     {
-        $this->merge(['machine_running' => $this->boolean('machine_running')]);
+        $this->merge(['machine_running' => $this->boolean('machine_running'), 'inspection_date' => $this->input('inspection_date') ?: now()->toDateTimeString(), 'safety_risk' => $this->input('safety_risk', 'none'), 'production_impact' => $this->input('production_impact', 'none')]);
     }
 }

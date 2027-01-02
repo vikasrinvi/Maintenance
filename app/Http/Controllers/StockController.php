@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Spare;
 use App\Models\StockTransaction;
 use App\Models\WorkOrder;
+use App\Services\AttachmentService;
 use App\Services\StockLedgerService;
 use Illuminate\Http\Request;
 
@@ -88,8 +89,10 @@ class StockController extends Controller
             'transaction_date' => 'required|date',
             'reference_no'     => 'nullable|string|max:100',
             'remarks'          => 'nullable|string|max:255',
-        ]);
+        ] + AttachmentService::stepRules());
+        unset($data['attachments'], $data['doc_type']);
         $txn = $this->ledger->record($data);
+        AttachmentService::storeMany($txn->spare, $request->file('attachments'), $request->input('doc_type') ?: 'bill');
         flash_toast('success', status_label($txn->type) . ' recorded. Balance: ' . ($txn->balance_after + 0));
         return back();
     }

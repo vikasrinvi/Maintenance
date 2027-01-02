@@ -5,7 +5,7 @@
 @section('page-actions')@if(in_array($p->status, ['approved', 'ordered', 'received']))<a href="{{ route('purchases.print', $p) }}" target="_blank" class="btn btn-light border"><i class="bi bi-printer"></i> Print the order</a>@endif @can('pm.meetings.manage')<a href="{{ route('meetings.create', ['purchase_id' => $p->id]) }}" class="btn btn-light border"><i class="bi bi-people"></i> Write meeting notes</a>@endcan @endsection
 @section('content')
 @php
-$u = auth()->user(); $steps = array_keys(\App\Models\Purchase::STEPS); $at = array_search($p->status, $steps); $canBuy = $u->hasPermission('pm.purchase.manage'); $canApprove = $u->hasPermission('pm.purchase.approve');
+$u = auth()->user(); $steps = array_keys(\App\Models\Purchase::STEPS); $at = array_search($p->status, $steps); $canBuy = $u->hasPermission('pm.purchase.manage') && $u->departmentLimit() === null; $canApprove = $u->hasPermission('pm.purchase.approve');
 $low = $p->quotes->min('amount'); $fast = $p->quotes->whereNotNull('delivery_days')->min('delivery_days');
 @endphp
 @if($p->status === 'rejected')<div class="alert alert-danger"><strong>Not approved.</strong> {{ $p->decision_note }}</div>
@@ -20,7 +20,7 @@ $low = $p->quotes->min('amount'); $fast = $p->quotes->whereNotNull('delivery_day
     @if($p->quotes->isNotEmpty() || in_array($p->status, ['asked', 'quotes']))
     <div class="card"><div class="card-header"><span>Quotations</span><span class="badge text-bg-secondary">{{ $p->quotes->count() }}</span></div>
         @if($p->quotes->isNotEmpty())
-        <form id="approveForm" method="POST" action="{{ route('purchases.approve', $p) }}">@csrf</form>
+        <form id="approveForm" method="POST" action="{{ route('purchases.approve', $p) }}" enctype="multipart/form-data">@csrf</form>
         <div class="quotes">@foreach($p->quotes as $q)<div class="quote {{ $q->is_chosen ? 'chosen' : '' }}">
             <div class="d-flex justify-content-between gap-2"><strong>{{ $q->vendor->name }}</strong>@if($q->is_chosen)<span class="badge text-bg-success">Chosen</span>@endif</div>
             <div class="quote-price">{{ money($q->amount, 0) }}</div>
@@ -28,7 +28,7 @@ $low = $p->quotes->min('amount'); $fast = $p->quotes->whereNotNull('delivery_day
             <div>{{ $q->delivery_days !== null ? $q->delivery_days . ' days to deliver' : 'Delivery not given' }}</div>
             <div class="text-muted">{{ $q->warranty ? 'Warranty: ' . $q->warranty : 'No warranty given' }}</div>
             @if($q->note)<div class="text-muted">{{ $q->note }}</div>@endif
-            @foreach($q->attachments as $f)<a href="{{ $f->url }}" target="_blank" class="file-chip"><i class="bi bi-paperclip"></i><span>{{ $f->file_name }}</span></a>@endforeach
+            @foreach($q->attachments as $f)<a href="{{ $f->url }}" target="_blank" class="file-chip"><i class="bi bi-paperclip"></i><span>{{ $f->title ?: $f->file_name }}</span></a>@endforeach
             <div class="quote-foot">@if($p->status === 'quotes' && $canApprove)<label class="btn btn-outline-primary w-100"><input type="radio" name="quote_id" value="{{ $q->id }}" form="approveForm" required> Choose this</label>@endif
             @if($p->status === 'quotes' && $canBuy)<form method="POST" action="{{ route('purchases.quotes.destroy', $q) }}" data-confirm="Remove this quotation?">@csrf @method('DELETE')<button class="btn btn-link btn-sm text-danger p-0 mt-1">Remove</button></form>@endif</div>
         </div>@endforeach</div>
@@ -50,14 +50,14 @@ $low = $p->quotes->min('amount'); $fast = $p->quotes->whereNotNull('delivery_day
     @endif
 
     @if($p->status === 'asked' && $canApprove)
-    <details class="card more"><summary class="card-body">Small purchase: approve without a quotation</summary><form method="POST" action="{{ route('purchases.approve', $p) }}" class="card-body pt-0 row g-3">@csrf
+    <details class="card more"><summary class="card-body">Small purchase: approve without a quotation</summary><form method="POST" action="{{ route('purchases.approve', $p) }}" enctype="multipart/form-data" class="card-body pt-0 row g-3">@csrf
         <div class="col-sm-7">@include('partials.supplier-pick')</div><div class="col-sm-5"><label class="form-label required" for="aa">Up to how much?</label><input type="number" step="0.01" min="1" name="amount" id="aa" class="form-control" required></div>
-        <div class="col-12"><button class="btn btn-success">Approve</button></div></form></details>
+        <div class="col-12">@include('partials.step-files', ['type' => 'document'])</div><div class="col-12"><button class="btn btn-success">Approve</button></div></form></details>
     @endif
     @if($p->status === 'approved' && $canBuy)
-    <form method="POST" action="{{ route('purchases.order', $p) }}" class="card"><div class="card-header">Place the order</div><div class="card-body row g-3">@csrf
+    <form method="POST" action="{{ route('purchases.order', $p) }}" enctype="multipart/form-data" class="card"><div class="card-header">Place the order</div><div class="card-body row g-3">@csrf
         <div class="col-sm-6"><label class="form-label" for="on">Order number</label><input name="order_no" id="on" class="form-control" maxlength="60" placeholder="Leave empty to make one"></div><div class="col-sm-6"><label class="form-label" for="oe">Will come on</label><input type="date" name="expected_date" id="oe" class="form-control" min="{{ today()->toDateString() }}"></div>
-        <div class="col-12"><button class="btn btn-success btn-lg">Order is placed</button></div></div></form>
+        <div class="col-12">@include('partials.step-files', ['type' => 'document', 'label' => 'Order paper'])</div><div class="col-12"><button class="btn btn-success btn-lg">Order is placed</button></div></div></form>
     @endif
     @if(in_array($p->status, ['approved', 'ordered']) && $canBuy)
     <details class="card more" @if($p->status === 'ordered') open @endif><summary class="card-body">Things have come</summary><form method="POST" action="{{ route('purchases.receive', $p) }}" enctype="multipart/form-data" class="card-body pt-0">@csrf
@@ -67,13 +67,13 @@ $low = $p->quotes->min('amount'); $fast = $p->quotes->whereNotNull('delivery_day
     @if($canApprove && in_array($p->status, ['asked', 'quotes', 'approved']))<details class="more mb-3"><summary>Do not buy this</summary><form method="POST" action="{{ route('purchases.reject', $p) }}" class="d-flex gap-2 mt-2">@csrf<input name="reject_note" class="form-control" placeholder="Why not?" aria-label="Why not?" required maxlength="250"><button class="btn btn-danger">Reject</button></form></details>@endif
 </div>
 <div class="col-lg-4">
-    <div class="card"><div class="card-body"><dl class="facts"><dt>Number</dt><dd>{{ $p->purchase_no }}</dd><dt>Asked by</dt><dd>{{ $p->asker?->name }}, {{ show_date($p->created_at) }}</dd>@if($p->reason)<dt>Why</dt><dd>{{ $p->reason }}</dd>@endif @if($p->needed_by)<dt>Needed by</dt><dd>{{ show_date($p->needed_by) }}</dd>@endif
+    <div class="card"><div class="card-body"><dl class="facts"><dt>Number</dt><dd>{{ $p->purchase_no }}</dd><dt>Asked by</dt><dd>{{ $p->asker?->name }}, {{ show_date($p->created_at) }}</dd>@if($p->department)<dt>Department</dt><dd>{{ $p->department->name }}</dd>@endif @if($p->reason)<dt>Why</dt><dd>{{ $p->reason }}</dd>@endif @if($p->needed_by)<dt>Needed by</dt><dd>{{ show_date($p->needed_by) }}</dd>@endif
         @if($p->vendor)<dt>Supplier</dt><dd>@can('pm.amc.view')<a href="{{ route('vendors.show', $p->vendor) }}">{{ $p->vendor->name }}</a>@else{{ $p->vendor->name }}@endcan @if($p->vendor->phone)<br><a href="tel:{{ $p->vendor->phone }}"><i class="bi bi-telephone"></i> {{ $p->vendor->phone }}</a>@endif</dd>@endif
         @if($p->amount)<dt>Amount</dt><dd><strong>{{ money($p->amount, 0) }}</strong></dd>@endif @if($p->approver)<dt>Approved by</dt><dd>{{ $p->approver->name }}, {{ show_date($p->approved_at) }}@if($p->decision_note)<br><small>{{ $p->decision_note }}</small>@endif</dd>@endif
         @if($p->order_no)<dt>Order</dt><dd>{{ $p->order_no }}, {{ show_date($p->order_date) }}@if($p->expected_date && $p->status === 'ordered')<br><small class="{{ $p->expected_date->lt(today()) ? 'text-danger' : '' }}">Will come on {{ show_date($p->expected_date) }}</small>@endif</dd>@endif
-        @if($p->request)<dt>Request</dt><dd><a href="{{ route('requests.show', $p->request) }}">{{ $p->request->request_no }}</a></dd>@endif @if($p->workOrder)<dt>Repair job</dt><dd><a href="{{ route('work-orders.show', $p->workOrder) }}">{{ $p->workOrder->wo_no }}</a></dd>@endif</dl>
-        @foreach($p->attachments as $f)<a href="{{ $f->url }}" target="_blank" class="file-chip mb-1"><i class="bi bi-paperclip"></i><span>{{ $f->file_name }}</span></a> @endforeach</div></div>
-    @if($p->meetings->isNotEmpty())<div class="card"><div class="card-header">Meeting notes (MOM)</div><div class="list-rows">@foreach($p->meetings as $m)<a href="{{ route('meetings.show', $m) }}" class="list-row"><span class="grow">{{ $m->title }}<small class="d-block text-muted">{{ show_date($m->held_at) }}</small></span></a>@endforeach</div></div>@endif
+        @if($p->request)<dt>Request</dt><dd><a href="{{ route('requests.show', $p->request) }}">{{ $p->request->request_no }}</a></dd>@endif @if($p->workOrder)<dt>Repair job</dt><dd><a href="{{ route('work-orders.show', $p->workOrder) }}">{{ $p->workOrder->wo_no }}</a></dd>@endif</dl></div></div>
+    @include('partials.meetings', ['of' => $p, 'from' => 'purchase_id'])
+    @include('partials.files', ['of' => $p, 'type' => 'bill', 'canDelete' => auth()->user()->hasPermission('pm.purchase.manage')])
     <details class="card more"><summary class="card-body">What happened so far</summary><div class="card-body pt-0">@include('partials.history', ['history' => $p->history])</div></details>
 </div></div>
 @endsection

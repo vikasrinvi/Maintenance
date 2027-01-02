@@ -37,19 +37,24 @@ class Menu
             ])],
             'store' => ['Tools and store', 'Give tools, see what is missing', 'bi-box-seam', [
                 ['Give or take back a tool', 'Screwdriver, plier, spanner and more', 'bi-screwdriver', route('tools.index'), 'pm.tools.view'],
+                ['What to buy and keep', 'Parts that run out, usual problems, what to stock', 'bi-lightbulb', route('stock-advice'), 'pm.stock.advice'],
                 ['Missing tools', 'What we do not have, and why', 'bi-question-diamond', route('tools.missing'), 'pm.tools.view'],
                 ['Count the tools', 'Check the store and correct the book', 'bi-123', route('tools.count'), 'pm.tools.manage'],
                 ['Spare parts', 'Bearings, belts, oil and other parts', 'bi-nut', route('spares.index'), 'pm.stock.view'],
                 ['Give spare parts', 'For a repair job', 'bi-box-arrow-up', route('stock.issue'), 'pm.stock.issue'],
             ]],
-            'buy' => ['Purchase and suppliers', 'Quotations, orders, AMC and meetings', 'bi-cart3', [
-                ['Ask to buy', 'Tool, spare part, machine or service', 'bi-cart-plus', route('purchases.create'), 'pm.purchase.manage'],
-                ['Purchases and quotations', 'Compare prices, approve, order, receive', 'bi-receipt', route('purchases.index'), 'pm.purchase.view'],
+            'buy' => ['Purchase and suppliers', 'Quotations, orders, AMC contracts', 'bi-cart3', [
+                ['Ask to buy', 'Tool, spare part, machine or service', 'bi-cart-plus', route('purchases.create'), 'pm.purchase.ask'],
+                ['Purchases and quotations', 'Compare prices, approve, order, receive', 'bi-receipt', route('purchases.index'), 'pm.purchase.ask'],
                 ['AMC contracts', 'Yearly service contracts and visits', 'bi-file-earmark-text', route('amc.index'), 'pm.amc.view'],
                 ['Suppliers', 'Phone numbers, work and rating', 'bi-telephone', route('vendors.index'), 'pm.amc.view'],
-                ['Meeting notes (MOM)', 'New machine, AMC and other meetings', 'bi-people', route('meetings.index'), 'pm.meetings.view'],
+            ]],
+            'meetings' => ['Meetings', 'Minutes of every meeting (MOM) in one place', 'bi-people', [
+                ['Write meeting notes', 'Repair, AMC, party, new machine, department', 'bi-pencil-square', route('meetings.create'), 'pm.meetings.manage'],
+                ['All meeting notes (MOM)', 'Search by machine, party or date', 'bi-people', route('meetings.index'), 'pm.meetings.view'],
             ]],
             'reports' => ['Reports', 'Efficiency, cost and Excel files', 'bi-bar-chart-line', [
+                ['Analysis report', 'What the figures say, and what to do about it', 'bi-clipboard-data', route('analysis'), 'pm.dashboard.analytics'],
                 ['Future planning', 'What comes in the next weeks and what it costs', 'bi-calendar2-week', route('planning'), 'pm.dashboard.analytics'],
                 ['Charts', 'Efficiency, breakdowns and cost', 'bi-graph-up', route('analytics'), 'pm.dashboard.analytics'],
                 ['All reports', 'Print, Excel and PDF', 'bi-file-earmark-spreadsheet', route('reports.index'), 'pm.reports.view'],
@@ -75,8 +80,8 @@ class Menu
     /** Which section a page belongs to, by route name. */
     protected const PAGES = [
         'repair' => ['requests.*', 'work-orders.*'], 'machines' => ['production.*', 'machine-needs', 'assets.*', 'pm.schedules.*', 'pm.logs.*', 'pm.calendar', 'pm.plans.*'],
-        'daily' => ['registers.*', 'daily-logs.*'], 'store' => ['tools.*', 'spares.*', 'stock.*'], 'buy' => ['purchases.*', 'amc.*', 'vendors.*', 'meetings.*'],
-        'reports' => ['analytics', 'planning', 'reports.*'], 'settings' => ['admin.*', 'processes.*', 'permits.*', 'compliances.*', 'calibrations.*', 'pm.checklists.*'],
+        'daily' => ['registers.*', 'daily-logs.*'], 'store' => ['tools.*', 'spares.*', 'stock.*', 'stock-advice'], 'buy' => ['purchases.*', 'amc.*', 'vendors.*'], 'meetings' => ['meetings.*'],
+        'reports' => ['analytics', 'analysis', 'planning', 'reports.*'], 'settings' => ['admin.*', 'processes.*', 'permits.*', 'compliances.*', 'calibrations.*', 'pm.checklists.*'],
     ];
 
     /** Only what this user may open: key => [title, hint, icon, items]. */
@@ -100,7 +105,8 @@ class Menu
             ['Start or stop a machine', 'bi-power', route('production.index'), 'pm.production.view'],
             ['Daily registers', 'bi-check2-square', route('registers.index'), 'pm.logs.view'],
             ['Tools', 'bi-screwdriver', route('tools.index'), 'pm.tools.view'],
-            ['Ask to buy', 'bi-cart-plus', route('purchases.create'), 'pm.purchase.manage'],
+            ['Ask to buy', 'bi-cart-plus', route('purchases.create'), 'pm.purchase.ask'],
+            ['Write meeting notes', 'bi-people', route('meetings.create'), 'pm.meetings.manage'],
         ], fn ($q) => $user->hasPermission($q[3])));
     }
 

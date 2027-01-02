@@ -65,7 +65,7 @@
         </div>
     </div>
     <div class="col-xl-4">
-        <div class="card"><div class="card-header">Documents</div><div class="card-body">@include('partials.attachments', ['attachments' => $permit->attachments, 'canDelete' => auth()->user()->hasPermission('pm.safety.approve')])</div></div>
+        @include('partials.files', ['of' => $permit, 'canDelete' => auth()->user()->hasPermission('pm.safety.approve')])
         <div class="card"><div class="card-header">History</div><div class="card-body">@include('partials.history', ['history' => $permit->history])</div></div>
     </div>
 </div>

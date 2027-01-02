@@ -1,7 +1,7 @@
 {{-- Step-by-step tracker. Needs $r (request) and $stages (RequestTrackingService::stages) --}}
 @php use App\Services\RequestTrackingService as Track; $pending = Track::pendingWith($r); @endphp
 <div class="card">
-    <div class="card-header"><span>Request tracking</span>
+    <div class="card-header"><span>What happened so far</span>
         @if($pending)<span class="small fw-normal">Now with <strong>{{ $pending }}</strong> for {{ Track::human((int) $r->stage_changed_at?->diffInMinutes(now(), true)) }}</span>@endif
     </div>
     <div class="card-body">
@@ -20,7 +20,7 @@
                     @if($s['by'])<div class="small">{{ $s['by'] }}</div>@endif
                     @if($s['remarks'])<div class="small text-muted">{{ \Illuminate\Support\Str::limit($s['remarks'], 180) }}</div>@endif
                     @if($s['files']->isNotEmpty())
-                    <div class="tracker-files">@foreach($s['files'] as $file)<a class="file-chip" href="{{ $file->url }}" target="_blank" title="{{ $file->file_name }}"><i class="bi {{ $file->is_image ? 'bi-image' : 'bi-file-earmark-text' }}"></i><span>{{ \App\Models\Attachment::TYPES[$file->category] ?? status_label($file->category) }}: {{ $file->title }}</span></a>@endforeach</div>
+                    <div class="tracker-files">@foreach($s['files'] as $file)<a class="file-chip" href="{{ $file->url }}" target="_blank" title="{{ $file->file_name }}"><i class="bi {{ $file->is_image ? 'bi-image' : 'bi-file-earmark-text' }}"></i><span data-no-translate>{{ $file->title }}</span></a>@endforeach</div>
                     @endif
                 </div>
                 <div class="tracker-time">

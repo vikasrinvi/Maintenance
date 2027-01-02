@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasAttachments;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Vendor extends Model
 {
+    use HasAttachments;
+
     protected $table = 'pm_vendors';
     protected $guarded = ['id'];
     protected $casts = ['is_active' => 'boolean'];

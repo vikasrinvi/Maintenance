@@ -126,6 +126,11 @@ class MaintenanceRequest extends Model
 
     // ---------------------------------------------------------------- Relations
 
+    public function meetings(): HasMany
+    {
+        return $this->hasMany(Meeting::class, 'request_id')->latest('held_at');
+    }
+
     public function asset(): BelongsTo
     {
         return $this->belongsTo(Asset::class)->withDefault(function ($asset, $record) {

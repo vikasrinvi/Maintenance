@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Admin\TeamController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AmcController;
+use App\Http\Controllers\AnalysisController;
 use App\Http\Controllers\AssetController;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\Auth\LoginController;
@@ -45,6 +46,7 @@ use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SafetyPermitController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SpareController;
+use App\Http\Controllers\StockAdviceController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\VendorController;
 use App\Http\Controllers\WorkOrderController;
@@ -94,7 +96,9 @@ Route::middleware('auth')->group(function () {
     // Attachments (the controller checks the permission of the record the file belongs to)
     Route::get('attachments/{attachment}/view', [AttachmentController::class, 'view'])->name('attachments.view');
     Route::get('attachments/{attachment}/download', [AttachmentController::class, 'download'])->name('attachments.download');
+    Route::put('attachments/{attachment}', [AttachmentController::class, 'update'])->name('attachments.update');
     Route::delete('attachments/{attachment}', [AttachmentController::class, 'destroy'])->name('attachments.destroy');
+    Route::post('papers/{owner}/{id}', [AttachmentController::class, 'store'])->name('papers.store')->whereNumber('id');
 
     // ------------------------------------------------------------------ Assets
     Route::middleware('permission:pm.assets.view')->group(function () {
@@ -269,6 +273,11 @@ Route::middleware('auth')->group(function () {
     });
     Route::post('stock/adjust', [StockController::class, 'adjust'])->name('stock.adjust')->middleware('permission:pm.stock.adjust');
 
+    // ------------------------------------------------------------------ What to buy and keep
+    Route::get('what-to-buy', [StockAdviceController::class, 'index'])->name('stock-advice')->middleware('permission:pm.stock.advice');
+    Route::post('what-to-buy/levels', [StockAdviceController::class, 'levels'])->name('stock-advice.levels')->middleware('permission:pm.stock.manage');
+    Route::post('assets/{asset}/parts-from-repairs', [StockAdviceController::class, 'addToMachine'])->name('assets.parts-from-repairs')->middleware('permission:pm.stock.manage');
+
     // ------------------------------------------------------------------ Tool store
     Route::middleware('permission:pm.tools.view')->prefix('tools')->name('tools.')->group(function () {
         Route::get('/', [ToolController::class, 'index'])->name('index');
@@ -289,14 +298,16 @@ Route::middleware('auth')->group(function () {
     });
 
     // ------------------------------------------------------------------ Purchase
-    Route::middleware('permission:pm.purchase.view')->group(function () {
+    Route::middleware('permission:pm.purchase.view|pm.purchase.ask')->group(function () {
         Route::get('purchases', [PurchaseController::class, 'index'])->name('purchases.index');
         Route::get('purchases/{purchase}', [PurchaseController::class, 'show'])->name('purchases.show');
         Route::get('purchases/{purchase}/print', [PurchaseController::class, 'print'])->name('purchases.print');
     });
-    Route::middleware('permission:pm.purchase.manage')->group(function () {
+    Route::middleware('permission:pm.purchase.ask')->group(function () {
         Route::get('purchases/create', [PurchaseController::class, 'create'])->name('purchases.create');
         Route::post('purchases', [PurchaseController::class, 'store'])->name('purchases.store');
+    });
+    Route::middleware('permission:pm.purchase.manage')->group(function () {
         Route::post('purchases/{purchase}/quotes', [PurchaseController::class, 'storeQuote'])->name('purchases.quotes.store');
         Route::delete('purchases/quotes/{quote}', [PurchaseController::class, 'destroyQuote'])->name('purchases.quotes.destroy');
         Route::post('purchases/{purchase}/order', [PurchaseController::class, 'order'])->name('purchases.order');
@@ -393,6 +404,9 @@ Route::middleware('auth')->group(function () {
         Route::post('calibrations/{calibration}/records', [CalibrationController::class, 'storeRecord'])->name('calibrations.records.store');
         Route::post('calibrations/{calibration}/status', [CalibrationController::class, 'updateStatus'])->name('calibrations.status');
     });
+
+    // ------------------------------------------------------------------ Analysis report
+    Route::get('analysis', AnalysisController::class)->name('analysis')->middleware('permission:pm.dashboard.analytics');
 
     // ------------------------------------------------------------------ Reports
     Route::middleware('permission:pm.reports.view')->prefix('reports')->name('reports.')->group(function () {

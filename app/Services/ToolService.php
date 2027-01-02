@@ -86,9 +86,9 @@ class ToolService
     // ------------------------------------------------------------ What is missing, and why
 
     /** Tools of which there are fewer than needed, each with the usual reason. */
-    public function short(): Collection
+    public function short(?int $departmentId = null): Collection
     {
-        $tools = Tool::with('entity')->where('is_active', true)->whereColumn('owned_qty', '<', 'needed_qty')->orderBy('name')->get();
+        $tools = $this->tools($departmentId)->with(['entity', 'department'])->where('is_active', true)->whereColumn('owned_qty', '<', 'needed_qty')->orderBy('name')->get();
         $moves = ToolMove::whereIn('tool_id', $tools->modelKeys())->whereIn('type', ['add', 'gone'])->get()->groupBy('tool_id');
 
         return $tools->each(function (Tool $tool) use ($moves) {
@@ -105,18 +105,34 @@ class ToolService
     /** Given out and past the date. */
     public function late(): Collection
     {
-        return ToolMove::withPeople()->with(['tool.entity', 'department'])->whereDate('due_date', '<', today())->orderBy('due_date')->get();
+        // People of a department are reminded only of their own tools
+        $limit = auth()->user()?->departmentLimit();
+        return ToolMove::withPeople()->whereIn('tool_id', $this->tools($limit)->select('id'))->with(['tool.entity', 'department'])->whereDate('due_date', '<', today())->orderBy('due_date')->get();
     }
 
     /** Why tools go missing, most common first: [reason => pieces]. */
-    public function reasons(?Carbon $from = null): Collection
+    public function reasons(?Carbon $from = null, ?int $departmentId = null): Collection
     {
-        return ToolMove::where('type', 'gone')->when($from, fn ($q) => $q->where('created_at', '>=', $from))
+        return ToolMove::where('type', 'gone')->whereIn('tool_id', $this->tools($departmentId)->select('id'))->when($from, fn ($q) => $q->where('created_at', '>=', $from))
             ->selectRaw('reason, SUM(quantity) as n')->groupBy('reason')->orderByDesc('n')->pluck('n', 'reason')
             ->mapWithKeys(fn ($n, $k) => [ToolMove::REASONS[$k] ?? 'Other reason' => (int) $n]);
     }
 
     // ------------------------------------------------------------ Helpers
+
+    /** Tools this person may see: 0 = only the common store, NULL = all. */
+    protected function tools(?int $departmentId = null)
+    {
+        return Tool::query()->when(auth()->user(), fn ($q, $u) => $q->visibleTo($u))->when($departmentId !== null, fn ($q) => $departmentId ? $q->where('department_id', $departmentId) : $q->whereNull('department_id'));
+    }
+
+    /** Needed, there and missing for every department: [name, kinds, needed, have, short, out, id]. */
+    public function byDepartment(): Collection
+    {
+        return $this->tools()->with('department')->where('is_active', true)->get()->groupBy(fn ($t) => (int) $t->department_id)->map(fn ($g, $id) => [
+            'id' => $id, 'name' => $g->first()->department?->name ?? 'Common store', 'kinds' => $g->count(), 'needed' => $g->sum('needed_qty'), 'have' => $g->sum('owned_qty'), 'short' => $g->sum('short'), 'out' => $g->sum('out_qty'),
+        ])->sortBy(fn ($r) => $r['id'] ? $r['name'] : '')->values();
+    }
 
     /** Two people at the counter at once must not hand out the same screwdriver. */
     protected function locked(Tool $tool, callable $work): mixed

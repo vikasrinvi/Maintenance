@@ -21,9 +21,9 @@ class SpareController extends Controller
         return view('spares.index', ['spares' => $spares, 'categories' => Category::ofType('spare')->get()]);
     }
 
-    public function create()
+    public function create(Request $request)
     {
-        return view('spares.form', ['spare' => new Spare(['uom' => 'Nos', 'is_active' => true])] + $this->formData());
+        return view('spares.form', ['spare' => new Spare(['name' => str((string) $request->query('name'))->limit(150, ''), 'uom' => 'Nos', 'is_active' => true])] + $this->formData());
     }
 
     public function store(Request $request)

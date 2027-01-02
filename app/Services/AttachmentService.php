@@ -16,6 +16,7 @@ class AttachmentService
 {
     public const ALLOWED_MIMES = 'jpg,jpeg,png,gif,webp,pdf,doc,docx,xls,xlsx,csv,txt';
     public const MAX_KB = 10240; // 10 MB
+    public const MAX_FILES = 20;
 
     /** Validation rule string used by all form requests. */
     public static function rule(): string
@@ -27,7 +28,7 @@ class AttachmentService
     public static function stepRules(): array
     {
         return [
-            'attachments'   => 'nullable|array|max:10',
+            'attachments'   => 'nullable|array|max:' . self::MAX_FILES,
             'attachments.*' => self::rule(),
             'doc_type'      => 'nullable|in:' . implode(',', array_keys(Attachment::TYPES)),
         ];
@@ -49,7 +50,7 @@ class AttachmentService
 
         return $model->attachments()->create([
             'category'    => $category,
-            'title'       => $title ?: pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME),
+            'title'       => $title ?: mb_substr(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME), 0, 150),
             'file_name'   => $file->getClientOriginalName(),
             'file_path'   => $path,
             'disk'        => 'local',
@@ -65,11 +66,46 @@ class AttachmentService
      */
     public static function storeMany(Model $model, ?array $files, string $category = 'general', ?string $stage = null): void
     {
+        $typed = self::typed();
         foreach ($files ?? [] as $file) {
             if ($file instanceof UploadedFile && $file->isValid()) {
-                self::store($model, $file, $category, null, $stage);
+                [$name, $type] = $typed[$file->getPathname()] ?? [null, null];
+                self::store($model, $file, $type ?? $category, $name, $stage);
             }
         }
+    }
+
+    /**
+     * What the person wrote beside each file in the upload box (partials/step-files): its name and its kind.
+     * Found by the temporary path, so it works for every form that sends files: path => [name, kind].
+     */
+    protected static function typed(): array
+    {
+        $out = [];
+        foreach ((array) request()->input('file_names', []) + (array) request()->input('file_types', []) as $field => $ignore) {
+            foreach ((array) request()->file($field) as $i => $file) {
+                if ($file instanceof UploadedFile) {
+                    $name = request()->input("file_names.$field.$i");
+                    $type = request()->input("file_types.$field.$i");
+                    $out[$file->getPathname()] = [is_string($name) && trim($name) !== '' ? mb_substr(trim($name), 0, 150) : null, is_string($type) && isset(Attachment::TYPES[$type]) ? $type : null];
+                }
+            }
+        }
+        return $out;
+    }
+
+    /** Biggest file the server takes, in KB. PHP's own limit is often only 2 MB. */
+    public static function maxKb(): int
+    {
+        $php = ini_parse_quantity_safe((string) ini_get('upload_max_filesize'));
+        return $php > 0 ? (int) min(self::MAX_KB, $php / 1024) : self::MAX_KB;
+    }
+
+    /** Most the server takes in one go, in KB. */
+    public static function maxTotalKb(): int
+    {
+        $php = ini_parse_quantity_safe((string) ini_get('post_max_size'));
+        return $php > 0 ? (int) ($php / 1024 * .95) : 0;
     }
 
     public static function delete(Attachment $attachment): void

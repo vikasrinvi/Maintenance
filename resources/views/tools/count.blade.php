@@ -3,6 +3,7 @@
 @section('page-title', 'Count the tools')
 @section('content')
 <p class="lead-note">Write how many you see in the store now. Leave a box empty if you did not count it.</p>
+@include('tools._departments')
 <form method="POST" action="{{ route('tools.count.store') }}">@csrf
 @forelse($tools as $kind => $list)
 <div class="card"><div class="card-header">{{ $kind }}</div><div class="list-rows">@foreach($list as $t)

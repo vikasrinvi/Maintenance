@@ -31,8 +31,90 @@ $techCan = auth()->user()->hasPermission('pm.workorders.execute') && (!$wo->assi
 
 <div class="row g-3">
     <div class="col-xl-8">
+        {{-- ACTION: Assign --}}
+        @can('pm.workorders.assign')
+        @if(in_array($wo->status, ['open', 'assigned', 'on_hold']))
+        <div class="card border-primary">
+            <div class="card-header bg-primary text-white">{{ $wo->status === 'open' ? 'Assign Repair job' : 'Re-assign / Re-plan' }}</div>
+            <div class="card-body"><form method="POST" action="{{ route('work-orders.assign', $wo) }}" enctype="multipart/form-data" class="row g-3">@csrf
+                <div class="col-md-3"><label class="form-label">Team</label><select name="team_id" class="form-select"><option value="">-</option>@foreach($teams as $t)<option value="{{ $t->id }}" @selected($wo->team_id == $t->id)>{{ $t->name }}</option>@endforeach</select></div>
+                <div class="col-md-3"><label class="form-label required">Technician</label><select name="assigned_to" class="form-select" required><option value="">Select…</option>@foreach($technicians as $t)<option value="{{ $t->id }}" @selected($wo->assigned_to == $t->id)>{{ $t->name }}</option>@endforeach</select></div>
+                <div class="col-md-2"><label class="form-label required">Start</label><input type="date" name="planned_start" class="form-control" value="{{ $wo->planned_start?->toDateString() }}" required></div>
+                <div class="col-md-2"><label class="form-label required">End</label><input type="date" name="planned_end" class="form-control" value="{{ $wo->planned_end?->toDateString() }}" required></div>
+                <div class="col-md-2 d-flex align-items-end"><div class="form-check form-switch"><input type="checkbox" name="permit_required" value="1" class="form-check-input" id="pr" @checked($wo->permit_required)><label class="form-check-label" for="pr">PTW</label></div></div>
+                <div class="col-md-9"><input name="safety_requirements" class="form-control" placeholder="Safety requirements / PPE" value="{{ $wo->safety_requirements }}"></div>
+                <div class="col-md-9 order-3">@include('partials.step-files', ['type' => 'document'])</div>
+                <div class="col-md-3"><button class="btn btn-primary w-100"><i class="bi bi-person-check me-1"></i> Assign</button></div>
+            </form></div>
+        </div>
+        @endif
+        @endcan
+
+        {{-- ACTION: Technician execution --}}
+        @if($techCan && in_array($wo->status, ['assigned', 'open', 'in_progress', 'on_hold']))
+        <div class="card border-success">
+            <div class="card-header bg-success text-white">Your turn: do the repair</div>
+            <div class="card-body">
+                @if(in_array($wo->status, ['assigned', 'open', 'on_hold']))
+                <form method="POST" action="{{ route('work-orders.start', $wo) }}" class="d-inline">@csrf<button class="btn btn-success"><i class="bi bi-play-fill me-1"></i> Start Work</button></form>
+                @endif
+                @if(in_array($wo->status, ['in_progress', 'assigned']))
+                <button class="btn btn-warning" data-bs-toggle="modal" data-bs-target="#holdModal"><i class="bi bi-pause me-1"></i> Work has to wait</button>
+                @endif
+
+                @if(in_array($wo->status, ['in_progress', 'on_hold']))
+                <hr>
+                <h2 class="h5">Finish the work</h2>
+                <form method="POST" action="{{ route('work-orders.complete', $wo) }}" enctype="multipart/form-data" class="row g-3">@csrf
+                    <div class="col-md-6"><label class="form-label required">What was wrong?</label><textarea name="actual_problem_found" class="form-control" rows="3" required>{{ old('actual_problem_found', $wo->actual_problem_found) }}</textarea></div>
+                    <div class="col-md-6"><label class="form-label required">What did you do?</label><textarea name="work_performed" class="form-control" rows="3" required>{{ old('work_performed', $wo->work_performed) }}</textarea></div>
+                    <div class="col-md-6">@include('partials.step-files', ['name' => 'before_photos', 'label' => 'Photos before the repair'])</div>
+                    <div class="col-md-6">@include('partials.step-files', ['name' => 'after_photos', 'label' => 'Photos after the repair'])</div>
+                    <div class="col-12">@include('partials.step-files', ['type' => 'bill', 'label' => 'Bills and other papers'])</div>
+                    <details class="col-12 more" @if($errors->hasAny(['downtime_hours', 'other_cost', 'actual_end'])) open @endif><summary>More details (optional)</summary><div class="row g-3 mt-0">
+                    <div class="col-md-6"><label class="form-label">Finished on</label><input type="datetime-local" name="actual_end" class="form-control" value="{{ now()->format('Y-m-d\TH:i') }}"></div>
+                    <div class="col-md-6"><label class="form-label">How many hours did the machine stop?</label><input type="number" step="0.25" min="0" name="downtime_hours" class="form-control" value="{{ old('downtime_hours', $wo->downtime_hours) }}"><div class="form-text">Empty: counted from start to finish</div></div>
+                    <div class="col-md-6"><label class="form-label">Supplier</label><select name="vendor_id" class="form-select"><option value="">None</option>@foreach($vendors as $v)<option value="{{ $v->id }}" @selected($wo->vendor_id == $v->id)>{{ $v->name }}</option>@endforeach</select></div>
+                    <div class="col-md-6"><label class="form-label">Cost of supplier and other things</label><input type="number" step="0.01" min="0" name="other_cost" class="form-control" value="{{ old('other_cost', 0) }}"><div class="form-text">Parts and labour are added by themselves</div></div>
+                    <div class="col-12"><label class="form-label">Remarks</label><input name="repair_remarks" class="form-control" value="{{ old('repair_remarks', $wo->repair_remarks) }}"></div>
+                    </div></details>
+                    <div class="col-12"><button class="btn btn-success btn-lg"><i class="bi bi-check2-all me-1"></i> Work is done</button></div>
+                </form>
+                @endif
+            </div>
+        </div>
+        @endif
+
+        {{-- ACTION: Verification --}}
+        @can('pm.workorders.verify')
+        @if(in_array($wo->status, ['verification_pending', 'completed']))
+        <div class="card border-warning">
+            <div class="card-header bg-warning">Your turn: test and close</div>
+            <div class="card-body"><form method="POST" action="{{ route('work-orders.verify', $wo) }}" enctype="multipart/form-data" class="row g-3">@csrf
+                <div class="col-md-6">
+                    @foreach(['machine_operation_ok' => $wo->asset->exists ? 'Machine operation checked OK' : 'Checked and working', 'safety_ok' => 'Safety condition OK (guards, isolation removed, housekeeping)', 'repair_quality_ok' => 'Repair quality acceptable', 'production_ready' => 'Ready for production'] as $k => $label)
+                    <div class="form-check"><input type="checkbox" name="{{ $k }}" value="1" class="form-check-input" id="{{ $k }}" @checked(old($k))><label class="form-check-label" for="{{ $k }}">{{ $label }}</label></div>
+                    @endforeach
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Test Results</label><textarea name="test_results" class="form-control" rows="2">{{ old('test_results') }}</textarea>
+                    <label class="form-label mt-2">Remaining Observations</label><textarea name="observations" class="form-control" rows="2">{{ old('observations') }}</textarea>
+                </div>
+                <div class="col-md-3" @if(!$wo->asset->exists) hidden @endif><label class="form-label">Final Machine Status</label><select name="final_machine_status" class="form-select"><option value="active">Active</option><option value="idle">Idle</option><option value="under_maintenance">Under Maintenance</option><option value="breakdown">Breakdown</option></select></div>
+                <div class="col-md-3"><label class="form-label">Actual Repair Cost</label><input type="number" step="0.01" name="actual_cost" class="form-control" value="{{ $wo->actual_cost }}"></div>
+                <div class="col-md-6"><label class="form-label required">Final Remarks</label><input name="remarks" class="form-control" required value="{{ old('remarks') }}"></div>
+                <div class="col-md-8">@include('partials.step-files', ['type' => 'report'])</div>
+                <div class="col-12 d-flex gap-2 flex-wrap">
+                    <button name="decision" value="approved" class="btn btn-success"><i class="bi bi-patch-check me-1"></i> All good, close it</button>
+                    <button name="decision" value="sent_back" class="btn btn-outline-danger"><i class="bi bi-arrow-counterclockwise me-1"></i> Not good, send it back</button>
+                </div>
+            </form></div>
+        </div>
+        @endif
+        @endcan
+
         <div class="card">
-            <div class="card-header">Repair job Details</div>
+            <div class="card-header">About this job</div>
             <div class="card-body">
                 <dl class="detail-list">
                     <dt>{{ $wo->asset->exists ? 'Machine' : 'Work For' }}</dt><dd>@include('partials.asset-link', ['record' => $wo])</dd>
@@ -67,86 +149,6 @@ $techCan = auth()->user()->hasPermission('pm.workorders.execute') && (!$wo->assi
                 @endif
             </div>
         </div>
-
-        {{-- ACTION: Assign --}}
-        @can('pm.workorders.assign')
-        @if(in_array($wo->status, ['open', 'assigned', 'on_hold']))
-        <div class="card border-primary">
-            <div class="card-header bg-primary text-white">{{ $wo->status === 'open' ? 'Assign Repair job' : 'Re-assign / Re-plan' }}</div>
-            <div class="card-body"><form method="POST" action="{{ route('work-orders.assign', $wo) }}" enctype="multipart/form-data" class="row g-3">@csrf
-                <div class="col-md-3"><label class="form-label">Team</label><select name="team_id" class="form-select"><option value="">-</option>@foreach($teams as $t)<option value="{{ $t->id }}" @selected($wo->team_id == $t->id)>{{ $t->name }}</option>@endforeach</select></div>
-                <div class="col-md-3"><label class="form-label required">Technician</label><select name="assigned_to" class="form-select" required><option value="">Select…</option>@foreach($technicians as $t)<option value="{{ $t->id }}" @selected($wo->assigned_to == $t->id)>{{ $t->name }}</option>@endforeach</select></div>
-                <div class="col-md-2"><label class="form-label required">Start</label><input type="date" name="planned_start" class="form-control" value="{{ $wo->planned_start?->toDateString() }}" required></div>
-                <div class="col-md-2"><label class="form-label required">End</label><input type="date" name="planned_end" class="form-control" value="{{ $wo->planned_end?->toDateString() }}" required></div>
-                <div class="col-md-2 d-flex align-items-end"><div class="form-check form-switch"><input type="checkbox" name="permit_required" value="1" class="form-check-input" id="pr" @checked($wo->permit_required)><label class="form-check-label" for="pr">PTW</label></div></div>
-                <div class="col-md-9"><input name="safety_requirements" class="form-control" placeholder="Safety requirements / PPE" value="{{ $wo->safety_requirements }}"></div>
-                <div class="col-md-9 order-3">@include('partials.step-files', ['type' => 'document'])</div>
-                <div class="col-md-3"><button class="btn btn-primary w-100"><i class="bi bi-person-check me-1"></i> Assign</button></div>
-            </form></div>
-        </div>
-        @endif
-        @endcan
-
-        {{-- ACTION: Technician execution --}}
-        @if($techCan && in_array($wo->status, ['assigned', 'open', 'in_progress', 'on_hold']))
-        <div class="card border-success">
-            <div class="card-header bg-success text-white">Execution (Technician)</div>
-            <div class="card-body">
-                @if(in_array($wo->status, ['assigned', 'open', 'on_hold']))
-                <form method="POST" action="{{ route('work-orders.start', $wo) }}" class="d-inline">@csrf<button class="btn btn-success"><i class="bi bi-play-fill me-1"></i> Start Work</button></form>
-                @endif
-                @if(in_array($wo->status, ['in_progress', 'assigned']))
-                <button class="btn btn-outline-warning" data-bs-toggle="modal" data-bs-target="#holdModal"><i class="bi bi-pause me-1"></i> Put On Hold</button>
-                @endif
-
-                @if(in_array($wo->status, ['in_progress', 'on_hold']))
-                <hr>
-                <h6>Record Work &amp; Complete</h6>
-                <form method="POST" action="{{ route('work-orders.complete', $wo) }}" enctype="multipart/form-data" class="row g-3">@csrf
-                    <div class="col-md-6"><label class="form-label required">Actual Problem Found</label><textarea name="actual_problem_found" class="form-control" rows="3" required>{{ old('actual_problem_found', $wo->actual_problem_found) }}</textarea></div>
-                    <div class="col-md-6"><label class="form-label required">Work Performed</label><textarea name="work_performed" class="form-control" rows="3" required>{{ old('work_performed', $wo->work_performed) }}</textarea></div>
-                    <div class="col-md-3"><label class="form-label">Completion Date &amp; Time</label><input type="datetime-local" name="actual_end" class="form-control" value="{{ now()->format('Y-m-d\TH:i') }}"></div>
-                    <div class="col-md-3"><label class="form-label">Downtime (hrs)</label><input type="number" step="0.25" name="downtime_hours" class="form-control" value="{{ old('downtime_hours', $wo->downtime_hours) }}"><div class="form-text">Blank = auto from start/end</div></div>
-                    <div class="col-md-3"><label class="form-label">External Supplier</label><select name="vendor_id" class="form-select"><option value="">None</option>@foreach($vendors as $v)<option value="{{ $v->id }}" @selected($wo->vendor_id == $v->id)>{{ $v->name }}</option>@endforeach</select></div>
-                    <div class="col-md-3"><label class="form-label">Supplier / Other Cost</label><input type="number" step="0.01" name="other_cost" class="form-control" value="0"><div class="form-text">Parts &amp; labour are added automatically</div></div>
-                    <div class="col-md-6"><label class="form-label">Photographs Before Repair</label><input type="file" name="before_photos[]" class="form-control" multiple accept="image/*,.pdf"></div>
-                    <div class="col-md-6"><label class="form-label">Photographs After Repair</label><input type="file" name="after_photos[]" class="form-control" multiple accept="image/*,.pdf"></div>
-                    <div class="col-12">@include('partials.step-files', ['type' => 'bill'])</div>
-                    <div class="col-md-9"><label class="form-label">Repair Remarks</label><input name="repair_remarks" class="form-control" value="{{ old('repair_remarks', $wo->repair_remarks) }}"></div>
-                    <div class="col-md-3 d-flex align-items-end"><button class="btn btn-success w-100"><i class="bi bi-check2-all me-1"></i> Complete &amp; Send for Verification</button></div>
-                </form>
-                @endif
-            </div>
-        </div>
-        @endif
-
-        {{-- ACTION: Verification --}}
-        @can('pm.workorders.verify')
-        @if(in_array($wo->status, ['verification_pending', 'completed']))
-        <div class="card border-warning">
-            <div class="card-header bg-warning">Testing &amp; Verification (Supervisor)</div>
-            <div class="card-body"><form method="POST" action="{{ route('work-orders.verify', $wo) }}" enctype="multipart/form-data" class="row g-3">@csrf
-                <div class="col-md-6">
-                    @foreach(['machine_operation_ok' => $wo->asset->exists ? 'Machine operation checked OK' : 'Checked and working', 'safety_ok' => 'Safety condition OK (guards, isolation removed, housekeeping)', 'repair_quality_ok' => 'Repair quality acceptable', 'production_ready' => 'Ready for production'] as $k => $label)
-                    <div class="form-check"><input type="checkbox" name="{{ $k }}" value="1" class="form-check-input" id="{{ $k }}" @checked(old($k))><label class="form-check-label" for="{{ $k }}">{{ $label }}</label></div>
-                    @endforeach
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label">Test Results</label><textarea name="test_results" class="form-control" rows="2">{{ old('test_results') }}</textarea>
-                    <label class="form-label mt-2">Remaining Observations</label><textarea name="observations" class="form-control" rows="2">{{ old('observations') }}</textarea>
-                </div>
-                <div class="col-md-3" @if(!$wo->asset->exists) hidden @endif><label class="form-label">Final Machine Status</label><select name="final_machine_status" class="form-select"><option value="active">Active</option><option value="idle">Idle</option><option value="under_maintenance">Under Maintenance</option><option value="breakdown">Breakdown</option></select></div>
-                <div class="col-md-3"><label class="form-label">Actual Repair Cost</label><input type="number" step="0.01" name="actual_cost" class="form-control" value="{{ $wo->actual_cost }}"></div>
-                <div class="col-md-6"><label class="form-label required">Final Remarks</label><input name="remarks" class="form-control" required value="{{ old('remarks') }}"></div>
-                <div class="col-md-8">@include('partials.step-files', ['type' => 'report'])</div>
-                <div class="col-12 d-flex gap-2 flex-wrap">
-                    <button name="decision" value="approved" class="btn btn-success"><i class="bi bi-patch-check me-1"></i> Approve &amp; Close Repair job</button>
-                    <button name="decision" value="sent_back" class="btn btn-outline-danger"><i class="bi bi-arrow-counterclockwise me-1"></i> Send Back for Additional Work</button>
-                </div>
-            </form></div>
-        </div>
-        @endif
-        @endcan
 
         {{-- Tabs --}}
         <ul class="nav nav-tabs mb-3">
@@ -209,12 +211,10 @@ $techCan = auth()->user()->hasPermission('pm.workorders.execute') && (!$wo->assi
             <div class="tab-pane fade" id="w-photos">
                 <div class="card"><div class="card-body">
                     @if($techCan && $wo->status !== 'cancelled')
-                    <form method="POST" action="{{ route('work-orders.photos.store', $wo) }}" enctype="multipart/form-data" class="row g-2 align-items-end mb-3 border-bottom pb-3">@csrf
-                        <div class="col-md-3"><label class="form-label small" for="wCat">File type</label><select name="category" id="wCat" class="form-select form-select-sm"><option value="before_photo">Photo before repair</option><option value="after_photo">Photo after repair</option>@foreach(\App\Models\Attachment::TYPES as $k => $v)<option value="{{ $k }}" @selected($wo->status === 'closed' && $k === 'bill')>{{ $v }}</option>@endforeach</select></div>
-                        <div class="col-md-4"><label class="form-label small" for="wFiles">Files</label><input type="file" name="attachments[]" id="wFiles" class="form-control form-control-sm" multiple></div>
-                        <div class="col-md-3"><label class="form-label small" for="wNote">Remark</label><input name="note" id="wNote" class="form-control form-control-sm" maxlength="2000"></div>
-                        <div class="col-md-2"><button class="btn btn-sm btn-primary w-100">Add</button></div>
-                    </form>
+                    <form method="POST" action="{{ route('work-orders.photos.store', $wo) }}" enctype="multipart/form-data" class="mb-3 border-bottom pb-3">@csrf
+                        <input type="hidden" name="category" value="{{ $wo->status === 'closed' ? 'bill' : 'photo' }}">
+                        @include('partials.step-files', ['type' => $wo->status === 'closed' ? 'bill' : 'photo', 'label' => 'Add more'])
+                        <label class="form-label mt-2" for="wNote">Remark</label><input name="note" id="wNote" class="form-control mb-2" maxlength="2000"><button class="btn btn-primary">Save</button></form>
                     @endif
                     @foreach($wo->attachments->groupBy('category') as $cat => $files)
                     <h6 class="small text-muted mt-2">{{ \App\Models\Attachment::TYPES[$cat] ?? status_label($cat) }}</h6>@include('partials.attachments', ['attachments' => $files, 'canDelete' => $techCan && $wo->isOpen()])
@@ -267,6 +267,7 @@ $techCan = auth()->user()->hasPermission('pm.workorders.execute') && (!$wo->assi
     </div>
 
     <div class="col-xl-4">
+        @include('partials.meetings', ['of' => $wo, 'from' => 'work_order_id'])
         @if($wo->source === 'preventive' && $wo->pmSchedule)
         <div class="card border-info">
             <div class="card-header"><i class="bi bi-calendar-check me-1"></i>Preventive Maintenance</div>
@@ -297,9 +298,11 @@ $techCan = auth()->user()->hasPermission('pm.workorders.execute') && (!$wo->assi
 </div>
 
 <div class="modal fade" id="holdModal"><div class="modal-dialog"><form method="POST" action="{{ route('work-orders.hold', $wo) }}" enctype="multipart/form-data" class="modal-content">@csrf
-    <div class="modal-header"><h5 class="modal-title">Put On Hold</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-    <div class="modal-body"><label class="form-label required">Reason (waiting for parts, permit, supplier…)</label><textarea name="hold_reason" class="form-control" rows="3" required></textarea><div class="mt-3">@include('partials.step-files')</div></div>
-    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button><button class="btn btn-warning">Hold</button></div>
+    <div class="modal-header"><h5 class="modal-title">Why does the work have to wait?</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-body"><div class="d-flex flex-wrap gap-2 mb-3" data-show-for>@foreach(\App\Models\WorkOrderHold::REASONS as $k => $v)<input type="radio" class="btn-check" name="waiting_for" value="{{ $k }}" id="hw{{ $k }}" @checked($loop->first)><label class="btn btn-outline-primary" for="hw{{ $k }}">{{ $v }}</label>@endforeach</div>
+        <div class="mb-3" data-for="part"><label class="form-label">Which part?</label><select name="spare_id" class="form-select"><option value="">Not in the list</option>@foreach($spares as $sp)<option value="{{ $sp->id }}">{{ $sp->name }}</option>@endforeach</select></div>
+        <label class="form-label">Remarks</label><textarea name="hold_reason" class="form-control" rows="2"></textarea><div class="mt-3">@include('partials.step-files')</div></div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button><button class="btn btn-warning">Wait</button></div>
 </form></div></div>
 <div class="modal fade" id="cancelModal"><div class="modal-dialog"><form method="POST" action="{{ route('work-orders.cancel', $wo) }}" enctype="multipart/form-data" class="modal-content">@csrf
     <div class="modal-header"><h5 class="modal-title">Cancel Repair job</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>

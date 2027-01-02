@@ -54,7 +54,7 @@ class ReportExportService
                     fputcsv($out, array_map(fn ($key) => $row[$key] ?? '', array_keys($s['columns'])));
                 }
                 if (!$s['rows']) {
-                    fputcsv($out, ['Nothing on this day']);
+                    fputcsv($out, [$s['none'] ?? 'Nothing on this day']);
                 }
             }
             fclose($out);

@@ -26,6 +26,27 @@ class Purchase extends Model
     /** The steps shown as a line on the page. */
     public const STEPS = ['asked' => 'Asked', 'quotes' => 'Quotations', 'approved' => 'Approved', 'ordered' => 'Ordered', 'received' => 'Received'];
 
+    /** People of one department see their own purchases and the ones they asked for. */
+    public function scopeVisibleTo($query, User $user)
+    {
+        $limit = $user->departmentLimit();
+        return $limit === null && $user->hasPermission('pm.purchase.view') ? $query : $query->where(fn ($q) => $q->where('asked_by', $user->id)->when($limit, fn ($w) => $w->orWhere('department_id', $limit)));
+    }
+
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class);
+    }
+
+    public function isVisibleTo(User $user): bool
+    {
+        $limit = $user->departmentLimit();
+        if ($this->asked_by === $user->id || ($limit && $this->department_id === $limit)) {
+            return true;
+        }
+        return $limit === null && $user->hasPermission('pm.purchase.view');
+    }
+
     public function items(): HasMany
     {
         return $this->hasMany(PurchaseItem::class);

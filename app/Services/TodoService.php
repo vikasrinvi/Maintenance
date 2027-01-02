@@ -90,6 +90,10 @@ class TodoService
             $add(Spare::where('is_active', true)->whereColumn('current_stock', '<=', 'reorder_level')->count(), 'Spare parts are low', 'bi-nut', route('spares.index', ['low' => 1]));
         }
 
+        if ($can('pm.stock.advice') && $can('pm.purchase.ask')) {
+            $add(app(StockAdviceService::class)->parts($limit)->where('level', 'now')->count(), 'Parts run out before new ones come', 'bi-lightbulb', route('stock-advice'), true);
+        }
+
         // ---- Service, contracts, meetings
         if ($can('pm.pm.execute')) {
             $add(PmPlan::where('is_active', true)->whereDate('next_due_date', '<', today())->count(), 'Machine services are late', 'bi-calendar-x', route('pm.plans.index', ['due' => 'overdue']), true);
@@ -98,7 +102,7 @@ class TodoService
             $add(AmcContract::where('status', 'active')->whereBetween('end_date', [today(), today()->addDays((int) setting('pm.amc_expiry_alert_days', 30))])->count(), 'AMC contracts end soon', 'bi-file-earmark-text', route('amc.index', ['expiring' => 1]));
         }
         if ($can('pm.meetings.manage')) {
-            $add(MeetingAction::whereHas('meeting')->whereNull('done_at')->whereDate('due_date', '<=', today())->count(), 'Meeting points to finish', 'bi-people', route('meetings.index'));
+            $add(MeetingAction::whereHas('meeting', fn ($q) => $q->visibleTo($user))->whereNull('done_at')->whereDate('due_date', '<=', today())->count(), 'Meeting points to finish', 'bi-people', route('meetings.index'));
         }
 
         usort($list, fn ($a, $b) => $b[4] <=> $a[4]); // urgent ones on top, otherwise in the order above

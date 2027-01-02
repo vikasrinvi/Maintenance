@@ -23,6 +23,7 @@
         <div class="col-12"><label class="form-label" for="pr">Why is it needed?</label><textarea name="reason" id="pr" class="form-control" rows="2" maxlength="1000">{{ old('reason', $preset['reason'] ?? '') }}</textarea></div>
         <div class="col-sm-6"><label class="form-label" for="pd">Needed by</label><input type="date" name="needed_by" id="pd" class="form-control" value="{{ old('needed_by') }}" min="{{ today()->toDateString() }}"></div>
         @if($companies->count() > 1)<div class="col-sm-6"><label class="form-label required" for="pe">Company</label><select name="entity_id" id="pe" class="form-select" required><option value="">Select…</option>@foreach($companies as $c)<option value="{{ $c->id }}" @selected(old('entity_id', app(\App\Services\EntityContext::class)->default()) == $c->id)>{{ $c->name }}</option>@endforeach</select></div>@endif
+        @if($limit === null)<div class="col-sm-6"><label class="form-label" for="pdp">For which department?</label><select name="department_id" id="pdp" class="form-select"><option value="">-</option>@foreach($departments as $d)<option value="{{ $d->id }}" @selected(old('department_id') == $d->id)>{{ $d->name }}</option>@endforeach</select></div>@endif
         <div class="col-12">@include('partials.step-files')</div>
     </div></div>
     <div class="save-bar"><button class="btn btn-success btn-lg">Send</button></div>

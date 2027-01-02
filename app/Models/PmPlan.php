@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasAttachments;
 use App\Models\Concerns\HasHistory;
 use App\Models\Concerns\BelongsToEntity;
 use Illuminate\Database\Eloquent\Model;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PmPlan extends Model
 {
-    use BelongsToEntity, SoftDeletes, HasHistory;
+    use BelongsToEntity, SoftDeletes, HasHistory, HasAttachments;
 
     protected $table = 'pm_plans';
     protected $guarded = ['id'];

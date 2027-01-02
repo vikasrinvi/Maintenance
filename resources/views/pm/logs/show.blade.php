@@ -22,6 +22,6 @@
             <thead><tr><th>#</th><th>Check</th><th>Result</th><th>Remarks</th></tr></thead>
             <tbody>@forelse($log->items as $i)<tr><td>{{ $loop->iteration }}</td><td>{{ $i->item_text }}</td><td>{!! status_badge($i->result, strtoupper(str_replace('_', ' ', $i->result))) !!}</td><td class="small">{{ $i->remarks }}</td></tr>@empty<tr><td colspan="4" class="text-muted small">No checklist items</td></tr>@endforelse</tbody></table></div></div>
     </div>
-    <div class="col-xl-4"><div class="card"><div class="card-header">Evidence</div><div class="card-body">@include('partials.attachments', ['attachments' => $log->attachments])</div></div></div>
+    <div class="col-xl-4">@include('partials.files', ['of' => $log, 'type' => 'photo', 'canDelete' => auth()->user()->hasPermission('pm.pm.manage')])</div>
 </div>
 @endsection
