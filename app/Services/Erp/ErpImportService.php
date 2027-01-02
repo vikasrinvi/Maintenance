@@ -56,6 +56,7 @@ class ErpImportService
             $pdo->exec("DROP TABLE IF EXISTS `$new`");
             $sql = '';
             $made = false;
+            $open = false;
             while (($line = fgets($handle)) !== false) {
                 if ($sql === '' && (trim($line) === '' || str_starts_with($line, '--') || str_starts_with($line, '/*'))) {
                     continue;
@@ -72,7 +73,11 @@ class ErpImportService
                     $pdo->exec($m[1] . " `$new`" . ($insert ? $rest : preg_replace('/utf8mb4_0900_\w+|utf8mb4_uca1400_\w+/', 'utf8mb4_unicode_ci', $rest)));
                     $made = $made || stripos($m[1], 'CREATE') === 0;
                 }
+                $open = preg_match('/^\s*(START TRANSACTION|COMMIT)\b/i', $sql, $m) ? strtoupper($m[1]) !== 'COMMIT' : $open;
                 $sql = '';
+            }
+            if ($open || trim($sql) !== '') {
+                throw new RuntimeException(basename($file) . ' is cut off in the middle. Export or copy it again. The old rows were kept.');
             }
             if (!$made) {
                 throw new RuntimeException('There is no table ' . $table . ' in ' . basename($file) . '. Export it again with "Structure and data".');
