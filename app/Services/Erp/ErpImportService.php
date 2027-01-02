@@ -12,7 +12,7 @@ use RuntimeException;
  */
 class ErpImportService
 {
-    public const TABLES = ['entity_mast', 'dept_mast', 'desig_mast', 'equipment_masters', 'process_mast', 'prod_mast', 'prod_process_tran', 'pack_process_eqpt', 'process_eqpt_mapping'];
+    public const TABLES = ['entity_mast', 'dept_mast', 'desig_mast', 'equipment_masters', 'process_mast', 'prod_mast', 'prod_process_tran', 'pack_process_eqpt', 'process_eqpt_mapping', 'plant_mast', 'um_mast', 'purchase_order_head', 'purchase_order_body'];
 
     /** True when the ERP tables are in the database of this app. */
     public static function sameDatabase(): bool

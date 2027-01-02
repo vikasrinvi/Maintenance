@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Asset;
 use App\Models\Department;
 use App\Services\FactoryWorkService;
-use App\Services\ReportExportService;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 
 /** "Work of the factory": what the production entries of the ERP mean for the machines. */
@@ -19,16 +19,17 @@ class FactoryWorkController extends Controller
         if (!$work->hasData()) {
             return view('factory-work', ['empty' => true]);
         }
+        [$from, $to] = app(PageTools::class)->period(today()->subYear()->addDay());
+        $work->period($from, $to);
         $only = $work->onlyOnes($d);
         $busy = $work->busiest($d);
         $loss = $work->losses($d);
-        if ($request->query('export') === 'csv') {
-            return ReportExportService::csvSections('Work of the factory', ['Work of the factory, last 12 months, from the ERP'], [
+        app(PageTools::class)->tables('factory-work', 'Work of the factory', fn () => [
                 ['title' => 'Machines nothing can replace', 'columns' => ['m' => 'Machine', 'p' => 'Only machine for', 'batches' => 'Entries', 'breakdowns' => 'Breakdowns', 's' => 'Service plan'], 'rows' => $only->map(fn ($r) => ['m' => $r['asset']->asset_code . ' ' . $r['asset']->name, 'p' => implode(', ', $r['processes']), 's' => $r['service'] ? 'Yes' : 'No'] + $r)->all(), 'none' => 'None'],
                 ['title' => 'Work of every machine', 'columns' => ['m' => 'Machine', 'batches' => 'Entries (about)', 'kg' => 'kg', 'litre' => 'litre'], 'rows' => $busy->map(fn ($r) => ['m' => $r['asset']->asset_code . ' ' . $r['asset']->name, 'batches' => $r['batches'], 'kg' => round($r['amount']['kg'] ?? 0), 'litre' => round($r['amount']['litre'] ?? 0)])->all(), 'none' => 'None'],
                 ['title' => 'In and out of every process', 'columns' => ['p' => 'Process', 'unit' => 'Unit', 'entries' => 'Entries', 'in' => 'In', 'out' => 'Out', 'usual' => 'Usual %', 'extra' => 'Lost more than usual'], 'rows' => $loss['rows']->map(fn ($r) => ['p' => $r['process']->name, 'in' => round($r['in']), 'out' => round($r['out']), 'extra' => round($r['extra'])] + $r)->all(), 'none' => 'None'],
-            ]);
-        }
+                ['title' => 'Steps to do now', 'columns' => ['p' => 'Process', 'd' => 'Department', 'jobs' => 'Jobs', 'machines' => 'Machines', 'free' => 'Free now'], 'rows' => $work->waiting($d)->map(fn ($r) => ['p' => $r['process']->name, 'd' => $r['process']->department?->name] + $r)->all(), 'none' => 'None'],
+            ], ['dates' => true, 'label' => 'Work of', 'from' => $from, 'to' => $to]);
         return view('factory-work', [
             'empty' => false, 'only' => $only, 'busy' => $busy, 'loss' => $loss, 'waiting' => $work->waiting($d), 'months' => $work->months($d), 'products' => $work->products($d), 'quality' => $work->quality(), 'delays' => $work->delays($d),
             'locked' => $limit !== null, 'department' => $d, 'departments' => $limit === null ? Department::forLists()->get(['id', 'name']) : collect(),

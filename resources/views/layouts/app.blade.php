@@ -29,6 +29,7 @@
     @endif
 
     @include('partials.validation-errors')
+    @include('partials.page-tools')
 
     @yield('content')
 </main>

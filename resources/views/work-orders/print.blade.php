@@ -27,7 +27,7 @@
         @forelse($wo->stockTransactions as $t)<tr><td>{{ $t->spare->name }}</td><td>{{ status_label($t->type) }}</td><td>{{ $t->quantity + 0 }}</td></tr>@empty<tr><td colspan="3">&nbsp;</td></tr><tr><td colspan="3">&nbsp;</td></tr>@endforelse</table></div>
     <div class="col-6"><h5>Labour</h5>
         <table class="table table-bordered table-sm"><tr><th>Name</th><th>Date</th><th>Hours</th></tr>
-        @forelse($wo->labour as $l)<tr><td>{{ $l->user->name }}</td><td>{{ show_date($l->work_date) }}</td><td>{{ $l->hours + 0 }}</td></tr>@empty<tr><td colspan="3">&nbsp;</td></tr><tr><td colspan="3">&nbsp;</td></tr>@endforelse</table></div>
+        @forelse($wo->labour as $l)<tr><td>{{ $l->who }}{{ $l->people > 1 ? ' × ' . $l->people : '' }}</td><td>{{ show_date($l->work_date) }}</td><td>{{ $l->hours + 0 }}</td></tr>@empty<tr><td colspan="3">&nbsp;</td></tr><tr><td colspan="3">&nbsp;</td></tr>@endforelse</table></div>
 </div>
 <table class="table table-bordered table-sm mt-2"><tr><th>Estimated Cost</th><td>{{ money($wo->estimated_cost) }}</td><th>Actual Cost</th><td>{{ money($wo->actual_cost) }}</td><th>Downtime</th><td>{{ $wo->downtime_hours + 0 }} hrs</td><th>Labour Hours</th><td>{{ $wo->labour_hours + 0 }}</td></tr></table>
 <div class="row mt-5 text-center">

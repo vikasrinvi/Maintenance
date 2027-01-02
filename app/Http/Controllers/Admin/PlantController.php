@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Export\PageTools;
 use App\Http\Controllers\Controller;
 use App\Models\Plant;
 use Illuminate\Http\Request;
@@ -10,7 +11,7 @@ class PlantController extends Controller
 {
     public function index()
     {
-        return view('admin.masters.plants', ['plants' => Plant::withCount('departments')->orderBy('name')->get(), 'plant' => new Plant()]);
+        return view('admin.masters.plants', ['plants' => app(PageTools::class)->all(Plant::withCount('departments')->orderBy('name'), 'plants'), 'plant' => new Plant()]);
     }
 
     public function create()

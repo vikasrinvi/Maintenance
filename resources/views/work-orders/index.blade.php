@@ -5,7 +5,7 @@
 @section('page-actions')@can('pm.workorders.create')<a href="{{ route('work-orders.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> Manual Repair job</a>@endcan @endsection
 
 @section('content')
-<form class="filter-bar row g-2 align-items-end" method="GET">
+<form class="filter-bar row g-2 align-items-end" method="GET">@include('partials.keep-dates')
     <div class="col-md-2"><input type="text" name="q" value="{{ request('q') }}" class="form-control" placeholder="WO no / text"></div>
     <div class="col-md-2"><select name="status" class="form-select" data-autosubmit><option value="">All statuses</option>@foreach(\App\Models\WorkOrder::STATUSES as $k => $v)<option value="{{ $k }}" @selected(request('status') == $k)>{{ $v }}</option>@endforeach</select></div>
     <div class="col-md-2"><select name="source" class="form-select" data-autosubmit><option value="">All sources</option>@foreach(['request' => 'From request', 'preventive' => 'Preventive', 'emergency' => 'Emergency', 'manual' => 'Manual'] as $k => $v)<option value="{{ $k }}" @selected(request('source') == $k)>{{ $v }}</option>@endforeach</select></div>

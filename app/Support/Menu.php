@@ -26,6 +26,7 @@ class Menu
                 ['Monthly machine sheet', 'Every run and stop, day by day', 'bi-table', route('production.sheet'), 'pm.production.view'],
                 ['What machines need', 'Slow machines, late service, missing parts', 'bi-heart-pulse', route('machine-needs'), 'pm.assets.view'],
                 ['Work of the factory', 'From the ERP: which machines nothing can replace', 'bi-diagram-3', route('factory-work'), 'pm.assets.view'],
+                ['By department', 'Machines, tools and labour of every department', 'bi-building-gear', route('by-department'), 'pm.assets.view'],
                 ['Machine list', 'All machines and their history', 'bi-card-list', route('assets.index'), 'pm.assets.view'],
                 ['Service due', 'Service to be done now', 'bi-calendar-check', route('pm.schedules.index'), 'pm.pm.view'],
                 ['Service calendar', 'The whole month on one page', 'bi-calendar3', route('pm.calendar'), 'pm.pm.view'],
@@ -38,8 +39,8 @@ class Menu
             ])],
             'store' => ['Tools and store', 'Give tools, see what is missing', 'bi-box-seam', [
                 ['Give or take back a tool', 'Screwdriver, plier, spanner and more', 'bi-screwdriver', route('tools.index'), 'pm.tools.view'],
+                ['Tools by department', 'What every department needs, has and misses', 'bi-buildings', route('tools.missing'), 'pm.tools.view'],
                 ['What to buy and keep', 'Parts that run out, usual problems, what to stock', 'bi-lightbulb', route('stock-advice'), 'pm.stock.advice'],
-                ['Missing tools', 'What we do not have, and why', 'bi-question-diamond', route('tools.missing'), 'pm.tools.view'],
                 ['Count the tools', 'Check the store and correct the book', 'bi-123', route('tools.count'), 'pm.tools.manage'],
                 ['Spare parts', 'Bearings, belts, oil and other parts', 'bi-nut', route('spares.index'), 'pm.stock.view'],
                 ['Give spare parts', 'For a repair job', 'bi-box-arrow-up', route('stock.issue'), 'pm.stock.issue'],
@@ -47,6 +48,7 @@ class Menu
             'buy' => ['Purchase and suppliers', 'Quotations, orders, AMC contracts', 'bi-cart3', [
                 ['Ask to buy', 'Tool, spare part, machine or service', 'bi-cart-plus', route('purchases.create'), 'pm.purchase.ask'],
                 ['Purchases and quotations', 'Compare prices, approve, order, receive', 'bi-receipt', route('purchases.index'), 'pm.purchase.ask'],
+                ['Material orders', 'Orders and suppliers from the ERP', 'bi-truck', route('material-orders.index'), 'pm.amc.view'],
                 ['AMC contracts', 'Yearly service contracts and visits', 'bi-file-earmark-text', route('amc.index'), 'pm.amc.view'],
                 ['Suppliers', 'Phone numbers, work and rating', 'bi-telephone', route('vendors.index'), 'pm.amc.view'],
             ]],
@@ -67,6 +69,7 @@ class Menu
                 ['Process times', 'How long every process should take', 'bi-hourglass-split', route('processes.index'), 'pm.process.manage'],
                 ['Departments and lists', 'Departments, teams, kinds', 'bi-diagram-3', route('admin.departments.index'), 'pm.settings.manage'],
                 ['Companies and ERP', 'Copy machines from the ERP, demo data', 'bi-building', route('admin.erp.index'), 'pm.settings.manage'],
+                ['Excel and PDF look', 'Use your own Excel sheet for all downloads', 'bi-file-earmark-spreadsheet', route('admin.exports.index'), 'pm.settings.manage'],
                 ['Excel import', 'Bring lists from Excel', 'bi-upload', route('admin.import.index'), 'pm.import.manage'],
                 ['Work permits', 'Permission for dangerous work', 'bi-cone-striped', route('permits.index'), 'pm.safety.view'],
                 ['Government inspections', 'Boiler, fire, electrical', 'bi-patch-check', route('compliances.index'), 'pm.compliance.view'],
@@ -80,8 +83,8 @@ class Menu
 
     /** Which section a page belongs to, by route name. */
     protected const PAGES = [
-        'repair' => ['requests.*', 'work-orders.*'], 'machines' => ['production.*', 'machine-needs', 'factory-work', 'assets.*', 'pm.schedules.*', 'pm.logs.*', 'pm.calendar', 'pm.plans.*'],
-        'daily' => ['registers.*', 'daily-logs.*'], 'store' => ['tools.*', 'spares.*', 'stock.*', 'stock-advice'], 'buy' => ['purchases.*', 'amc.*', 'vendors.*'], 'meetings' => ['meetings.*'],
+        'repair' => ['requests.*', 'work-orders.*'], 'machines' => ['production.*', 'machine-needs', 'factory-work', 'by-department', 'by-department.*', 'assets.*', 'pm.schedules.*', 'pm.logs.*', 'pm.calendar', 'pm.plans.*'],
+        'daily' => ['registers.*', 'daily-logs.*'], 'store' => ['tools.*', 'spares.*', 'stock.*', 'stock-advice'], 'buy' => ['purchases.*', 'material-orders.*', 'amc.*', 'vendors.*'], 'meetings' => ['meetings.*'],
         'reports' => ['analytics', 'analysis', 'planning', 'reports.*'], 'settings' => ['admin.*', 'processes.*', 'permits.*', 'compliances.*', 'calibrations.*', 'pm.checklists.*'],
     ];
 

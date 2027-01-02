@@ -7,7 +7,7 @@
 @can('pm.pm.manage')<form method="POST" action="{{ route('pm.run-scheduler') }}">@csrf<button class="btn btn-primary btn-sm"><i class="bi bi-arrow-repeat me-1"></i> Run Due Check</button></form>@endcan
 @endsection
 @section('content')
-<form class="filter-bar row g-2" method="GET">
+<form class="filter-bar row g-2" method="GET">@include('partials.keep-dates')
     <div class="col-md-3"><select name="status" class="form-select" data-autosubmit><option value="">Open (due / in progress)</option>@foreach(['due' => 'Due', 'in_progress' => 'In Progress', 'completed' => 'Completed', 'skipped' => 'Skipped'] as $k => $v)<option value="{{ $k }}" @selected(request('status') == $k)>{{ $v }}</option>@endforeach</select></div>
 </form>
 <div class="card"><div class="table-responsive"><table class="table table-hover mb-0">

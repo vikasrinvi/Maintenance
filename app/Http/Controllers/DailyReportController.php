@@ -3,9 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Services\DailyReportService;
-use App\Services\EntityContext;
-use App\Services\ReportExportService;
 use Carbon\Carbon;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 
 /** Report of one day: on screen, for Excel, and as a PDF to print or send. */
@@ -13,16 +12,14 @@ class DailyReportController extends Controller
 {
     public function __invoke(Request $request, DailyReportService $service)
     {
-        $request->validate(['date' => 'nullable|date|before_or_equal:today', 'export' => 'nullable|in:csv,pdf']);
+        $request->validate(['date' => 'nullable|date|before_or_equal:today']);
         $date = Carbon::parse($request->query('date') ?: today());
         $report = $service->for($date, $request->user()->departmentLimit());
-        $title = 'Daily report ' . $date->format('d-m-Y');
-        $lead = [app(EntityContext::class)->label(), 'Daily maintenance report, ' . $date->format('l d M Y')];
+        app(PageTools::class)->tables('daily-report', 'Daily report ' . $date->format('d M Y'), fn () => [
+            ['title' => 'Registers', 'columns' => ['name' => 'Register', 'total' => 'Total', 'ok' => 'Working', 'off' => 'Off', 'problem' => 'Problem', 'open' => 'Not checked'], 'rows' => $report['registers']->map(fn ($r) => ['name' => $r['register']->name] + $r)->all()],
+            ...array_map(fn ($t) => $t + ['none' => 'Nothing on this day'], collect($report['sections'])->all()),
+        ], ['lead' => [$date->format('l')], 'sign' => 'Filled by | Supervisor | Manager']);
 
-        return match ($request->query('export')) {
-            'csv'   => ReportExportService::csvSections($title, $lead, $report['sections']),
-            'pdf'   => ReportExportService::pdfSections($title, $lead, $report),
-            default => view('registers.report', $report + ['date' => $date]),
-        };
+        return view('registers.report', $report + ['date' => $date]);
     }
 }

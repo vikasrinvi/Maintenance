@@ -2,13 +2,11 @@
 @section('title', 'Stock Ledger')
 @section('page-title', 'Stock Ledger')
 @section('breadcrumb')<li class="breadcrumb-item"><a href="{{ route('spares.index') }}">Spares</a></li><li class="breadcrumb-item active">Ledger</li>@endsection
-@section('page-actions')@can('pm.stock.issue')<a href="{{ route('stock.issue') }}" class="btn btn-primary btn-sm"><i class="bi bi-arrow-left-right me-1"></i> Issue / Return</a>@endcan @can('pm.reports.view')<a href="{{ route('reports.show', ['report' => 'stock-ledger', 'export' => 'csv']) }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-download me-1"></i> Export CSV</a>@endcan @endsection
+@section('page-actions')@can('pm.stock.issue')<a href="{{ route('stock.issue') }}" class="btn btn-primary btn-sm"><i class="bi bi-arrow-left-right me-1"></i> Issue / Return</a>@endcan @endsection
 @section('content')
-<form class="filter-bar row g-2" method="GET">
+<form class="filter-bar row g-2" method="GET">@include('partials.keep-dates')
     <div class="col-md-3"><select name="spare_id" class="form-select" data-autosubmit><option value="">All spares</option>@foreach($spares as $s)<option value="{{ $s->id }}" @selected(request('spare_id') == $s->id)>{{ $s->code }} - {{ $s->name }}</option>@endforeach</select></div>
     <div class="col-md-2"><select name="type" class="form-select" data-autosubmit><option value="">All types</option>@foreach(\App\Models\StockTransaction::TYPES as $k => $v)<option value="{{ $k }}" @selected(request('type') == $k)>{{ $v }}</option>@endforeach</select></div>
-    <div class="col-md-2"><input type="date" name="from" value="{{ request('from') }}" class="form-control"></div>
-    <div class="col-md-2"><input type="date" name="to" value="{{ request('to') }}" class="form-control"></div>
     <div class="col-md-2 d-flex gap-1"><button class="btn btn-primary"><i class="bi bi-search"></i></button><a href="{{ route('stock.ledger') }}" class="btn btn-light"><i class="bi bi-x"></i></a></div>
 </form>
 <div class="card"><div class="table-responsive"><table class="table table-hover mb-0">

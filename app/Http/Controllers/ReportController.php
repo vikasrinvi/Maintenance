@@ -24,7 +24,7 @@ use App\Models\StockTransaction;
 use App\Models\Vendor;
 use App\Models\WorkOrder;
 use App\Services\EfficiencyService;
-use App\Services\ReportExportService;
+use App\Services\Export\PageTools;
 use App\Services\RequestTrackingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -37,9 +37,6 @@ use Illuminate\Support\Facades\DB;
  */
 class ReportController extends Controller
 {
-    /** Longer PDFs need more memory and time than a web page has. */
-    public const PDF_LINES = 1000;
-
     /** key => [title, group, description] */
     public const REPORTS = [
         'machine-efficiency'        => ['Machine Efficiency', 'Production', 'Running time, output against rated capacity, downtime and availability per machine, by day / week / month'],
@@ -48,6 +45,7 @@ class ReportController extends Controller
         'process-efficiency'        => ['Process-wise Running Time & Efficiency', 'Production', 'Running hours and efficiency per department process'],
         'company-efficiency'        => ['Company-wise Running Time & Efficiency', 'Production', 'The companies side by side'],
         'running-time'              => ['Machine Running Time Register', 'Production', 'Start and stop time of every machine run'],
+        'labour-used'               => ['Labour Used in Production', 'Production', 'How many labour worked at every process, labour hours, and how much one labour makes in an hour'],
         'machine-stops'             => ['Machine Stops', 'Production', 'Every time a machine stood still: from, to, hours and reason'],
         'machine-capacity'          => ['Machine Capacity & Efficiency (each run)', 'Production', 'Rated vs actual output per machine run (e.g. 200 kg / 8 h rated, ran 5 h, made 100 kg = 80%)'],
         'request-register'          => ['Maintenance Request Register', 'Maintenance', 'All requests with status and cost'],
@@ -117,16 +115,8 @@ class ReportController extends Controller
         $data   = $this->$method($filters);
         $title  = self::REPORTS[$report][0];
 
-        if ($request->export === 'csv') {
-            return ReportExportService::csv($title, $data['columns'], $data['rows'], $data['totals'] ?? null);
-        }
-        if ($request->export === 'pdf') {
-            if (count($data['rows']) > self::PDF_LINES) {
-                flash_toast('warning', 'This report has ' . number_format(count($data['rows'])) . ' lines. A PDF can hold ' . number_format(self::PDF_LINES) . '. Choose fewer days or one department, or use Excel.');
-                return redirect()->to($request->fullUrlWithQuery(['export' => null]));
-            }
-            return ReportExportService::pdf($title, $data['columns'], $data['rows'], $filters, $data['totals'] ?? null);
-        }
+        app(PageTools::class)->table('report-' . $report, $title, $data['columns'], $data['rows'], ['totals' => $data['totals'] ?? [], 'from' => $filters['from'], 'to' => $filters['to'],
+            'lead' => array_filter([$filters['department_id'] ? Department::find($filters['department_id'])?->name : null, $filters['asset_id'] ? Asset::find($filters['asset_id'])?->name : null])]);
 
         return view('reports.show', [
             'report'      => $report,
@@ -284,11 +274,12 @@ class ReportController extends Controller
             'actual'     => round($l->output_quantity, 2),
             'unit'       => $l->unit,
             'efficiency' => $l->efficiency() !== null ? $l->efficiency() . '%' : '-',
+            'labour'     => $l->labour_count,
             'operator'   => $l->operator?->name,
             'remarks'    => $l->remarks,
         ])->all();
         return [
-            'columns' => ['date' => 'Date', 'asset' => 'Machine', 'department' => 'Department', 'process' => 'Process', 'batch' => 'Job / Batch', 'item' => 'Item', 'start' => 'Start', 'stop' => 'Stop', 'hours' => 'Hours Run', 'actual' => 'Output', 'unit' => 'Unit', 'efficiency' => 'Efficiency', 'operator' => 'Operator', 'remarks' => 'Remarks'],
+            'columns' => ['date' => 'Date', 'asset' => 'Machine', 'department' => 'Department', 'process' => 'Process', 'batch' => 'Job / Batch', 'item' => 'Item', 'start' => 'Start', 'stop' => 'Stop', 'hours' => 'Hours Run', 'actual' => 'Output', 'unit' => 'Unit', 'efficiency' => 'Efficiency', 'labour' => 'Labour', 'operator' => 'Operator', 'remarks' => 'Remarks'],
             'rows'    => $rows,
             'totals'  => [['date' => 'TOTAL', 'hours' => round(array_sum(array_column($rows, 'hours')), 2)]],
         ];
@@ -478,16 +469,31 @@ class ReportController extends Controller
         return ['columns' => ['technician' => 'Technician', 'assigned' => 'Assigned', 'closed' => 'Closed', 'open' => 'Open', 'labour' => 'Labour Hrs', 'cost' => 'Cost'], 'rows' => $rows];
     }
 
+    protected function buildLabourUsed(array $f): array
+    {
+        $rows = app(EfficiencyService::class)->logs($f)->filter(fn ($l) => $l->asset && $l->labour_count)
+            ->groupBy(fn ($l) => ($l->asset->department?->name ?? 'No department') . '|' . ($l->process?->name ?? '-') . '|' . $l->unit)->sortKeys()
+            ->map(function ($g, $key) {
+                [$department, $process, $unit] = explode('|', $key);
+                $labour = $g->sum(fn ($l) => $l->labour_count * $l->num('hours_run'));
+                $made = $g->sum(fn ($l) => $l->num('output_quantity'));
+                return ['department' => $department, 'process' => $process, 'machines' => $g->unique('asset_id')->count(), 'runs' => $g->unique('id')->count(), 'usual' => round($g->avg('labour_count'), 1), 'most' => $g->max('labour_count'),
+                    'hours' => round($g->sum(fn ($l) => $l->num('hours_run')), 1), 'labour' => round($labour, 1), 'actual' => round($made, 1), 'unit' => $unit, 'each' => $labour > 0 ? round($made / $labour, 2) : ''];
+            })->values()->all();
+        return ['columns' => ['department' => 'Department', 'process' => 'Process', 'machines' => 'Machines', 'runs' => 'Runs', 'usual' => 'Labour (usual)', 'most' => 'Labour (most)', 'hours' => 'Machine hours', 'labour' => 'Labour hours', 'actual' => 'Made', 'unit' => 'Unit', 'each' => 'Made per labour hour'], 'rows' => $rows,
+            'totals' => [['department' => 'TOTAL', 'runs' => array_sum(array_column($rows, 'runs')), 'hours' => round(array_sum(array_column($rows, 'hours')), 1), 'labour' => round(array_sum(array_column($rows, 'labour')), 1)]]];
+    }
+
     protected function buildLabourHours(array $f): array
     {
         $rows = \App\Models\WorkOrderLabour::whereHas('workOrder')->with(['user', 'workOrder.asset'])->whereBetween('work_date', [$f['from'], $f['to']])
             ->when($f['asset_id'], fn ($q, $v) => $q->whereHas('workOrder', fn ($w) => $w->where('asset_id', $v)))
             ->when($f['department_id'], fn ($q, $v) => $q->whereHas('workOrder', fn ($w) => $w->where('department_id', $v)))
             ->orderBy('work_date')->get()->map(fn ($l) => [
-                'date' => show_date($l->work_date), 'person' => $l->user->name, 'wo' => $l->workOrder->wo_no, 'asset' => $l->workOrder->asset->name,
-                'hours' => $l->hours, 'rate' => $l->rate, 'cost' => round($l->hours * $l->rate, 2), 'remarks' => $l->remarks,
+                'date' => show_date($l->work_date), 'person' => $l->who, 'people' => $l->people, 'wo' => $l->workOrder->wo_no, 'asset' => $l->workOrder->asset->name,
+                'hours' => round($l->hours * $l->people, 2), 'rate' => $l->rate, 'cost' => round($l->hours * $l->people * $l->rate, 2), 'remarks' => $l->remarks,
             ])->all();
-        return ['columns' => ['date' => 'Date', 'person' => 'Person', 'wo' => 'Work Order', 'asset' => 'Asset', 'hours' => 'Hours', 'rate' => 'Rate', 'cost' => 'Cost', 'remarks' => 'Remarks'], 'rows' => $rows,
+        return ['columns' => ['date' => 'Date', 'person' => 'Person', 'people' => 'People', 'wo' => 'Work Order', 'asset' => 'Asset', 'hours' => 'Labour hours', 'rate' => 'Rate', 'cost' => 'Cost', 'remarks' => 'Remarks'], 'rows' => $rows,
             'totals' => [['date' => 'TOTAL', 'hours' => array_sum(array_column($rows, 'hours')), 'cost' => array_sum(array_column($rows, 'cost'))]]];
     }
 

@@ -7,6 +7,7 @@ use App\Models\StockTransaction;
 use App\Models\WorkOrder;
 use App\Services\AttachmentService;
 use App\Services\StockLedgerService;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 
 /**
@@ -21,13 +22,11 @@ class StockController extends Controller
 
     public function ledger(Request $request)
     {
-        $transactions = StockTransaction::with(['spare', 'user', 'workOrder'])
+        $transactions = app(PageTools::class)->list(StockTransaction::with(['spare', 'user', 'workOrder'])
             ->when($request->spare_id, fn ($q, $v) => $q->where('spare_id', $v))
             ->when($request->type, fn ($q, $v) => $q->where('type', $v))
             ->when($request->work_order_id, fn ($q, $v) => $q->where('work_order_id', $v))
-            ->when($request->from, fn ($q, $v) => $q->whereDate('transaction_date', '>=', $v))
-            ->when($request->to, fn ($q, $v) => $q->whereDate('transaction_date', '<=', $v))
-            ->latest('id')->paginate(30)->withQueryString();
+            ->latest('id'), 'stock-ledger', 30);
 
         return view('stock.ledger', ['transactions' => $transactions, 'spares' => Spare::orderBy('name')->get(['id', 'code', 'name'])]);
     }

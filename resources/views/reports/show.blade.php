@@ -3,8 +3,6 @@
 @section('page-title', $title)
 @section('breadcrumb')<li class="breadcrumb-item"><a href="{{ route('reports.index') }}">Reports</a></li><li class="breadcrumb-item active">{{ $title }}</li>@endsection
 @section('page-actions')
-<a href="{{ route('reports.show', ['report' => $report] + request()->query() + ['export' => 'csv']) }}" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel me-1"></i> Excel / CSV</a>
-<a href="{{ route('reports.show', ['report' => $report] + request()->query() + ['export' => 'pdf']) }}" class="btn btn-outline-danger btn-sm"><i class="bi bi-file-earmark-pdf me-1"></i> PDF</a>
 <button class="btn btn-outline-secondary btn-sm" onclick="window.print()"><i class="bi bi-printer me-1"></i> Print</button>
 @endsection
 @section('content')

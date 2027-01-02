@@ -4,7 +4,7 @@
 @section('breadcrumb')<li class="breadcrumb-item active">Calibration</li>@endsection
 @section('page-actions')@can('pm.compliance.manage')<a href="{{ route('calibrations.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> Register Instrument</a>@endcan @endsection
 @section('content')
-<form class="filter-bar row g-2" method="GET">
+<form class="filter-bar row g-2" method="GET">@include('partials.keep-dates')
     <div class="col-md-3"><input name="q" value="{{ request('q') }}" class="form-control" placeholder="Instrument / code / serial"></div>
     <div class="col-md-2"><select name="status" class="form-select" data-autosubmit><option value="">All statuses</option>@foreach(\App\Models\Calibration::STATUSES as $k => $v)<option value="{{ $k }}" @selected(request('status') == $k)>{{ $v }}</option>@endforeach</select></div>
     <div class="col-md-3"><select name="department_id" class="form-select" data-autosubmit><option value="">All departments</option>@foreach($departments as $d)<option value="{{ $d->id }}" @selected(request('department_id') == $d->id)>{{ $d->name }}</option>@endforeach</select></div>

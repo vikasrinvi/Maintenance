@@ -4,7 +4,7 @@
 @section('breadcrumb')<li class="breadcrumb-item active">AMC</li>@endsection
 @section('page-actions')@can('pm.amc.manage')<a href="{{ route('amc.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> New Contract</a>@endcan @endsection
 @section('content')
-<form class="filter-bar row g-2" method="GET">
+<form class="filter-bar row g-2" method="GET">@include('partials.keep-dates')
     <div class="col-md-3"><input name="q" value="{{ request('q') }}" class="form-control" placeholder="AMC no / name"></div>
     <div class="col-md-2"><select name="status" class="form-select" data-autosubmit><option value="">All statuses</option>@foreach(['active', 'expired', 'terminated'] as $s)<option value="{{ $s }}" @selected(request('status') == $s)>{{ ucfirst($s) }}</option>@endforeach</select></div>
     <div class="col-md-3"><select name="vendor_id" class="form-select" data-autosubmit><option value="">All vendors</option>@foreach($vendors as $v)<option value="{{ $v->id }}" @selected(request('vendor_id') == $v->id)>{{ $v->name }}</option>@endforeach</select></div>

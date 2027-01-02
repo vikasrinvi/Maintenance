@@ -4,7 +4,7 @@
 @section('breadcrumb')<li class="breadcrumb-item active">Users</li>@endsection
 @section('page-actions')<a href="{{ route('admin.users.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-person-plus me-1"></i> New User</a>@endsection
 @section('content')
-<form class="filter-bar row g-2" method="GET">
+<form class="filter-bar row g-2" method="GET">@include('partials.keep-dates')
     <div class="col-md-4"><input name="q" value="{{ request('q') }}" class="form-control" placeholder="Name / email / employee code"></div>
     <div class="col-md-3"><select name="role_id" class="form-select" data-autosubmit><option value="">All roles</option>@foreach($roles as $r)<option value="{{ $r->id }}" @selected(request('role_id') == $r->id)>{{ $r->name }}</option>@endforeach</select></div>
     <div class="col-md-2"><button class="btn btn-primary"><i class="bi bi-search"></i></button></div>

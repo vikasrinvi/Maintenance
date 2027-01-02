@@ -4,8 +4,6 @@
 @section('breadcrumb')<li class="breadcrumb-item"><a href="{{ route('reports.index') }}">Reports</a></li><li class="breadcrumb-item active">{{ $editing ? 'Build' : $title }}</li>@endsection
 @section('page-actions')
 @if($data)
-<a href="{{ request()->fullUrlWithQuery(['export' => 'csv']) }}" class="btn btn-outline-success btn-sm">Excel / CSV</a>
-<a href="{{ request()->fullUrlWithQuery(['export' => 'pdf']) }}" class="btn btn-outline-danger btn-sm">PDF</a>
 @endif
 @if(!$editing && $mayEdit)<a href="{{ route('reports.build', ['saved' => $saved->id]) }}" class="btn btn-outline-primary btn-sm">{{ $saved->user_id === auth()->id() ? 'Change' : 'Copy and change' }}</a>@endif
 @if(!$editing && ($saved->user_id === auth()->id() || auth()->user()->isSuperAdmin()))<form method="POST" action="{{ route('reports.custom.destroy', $saved) }}" data-confirm="Delete this report?">@csrf @method('DELETE')<button class="btn btn-outline-secondary btn-sm">Delete</button></form>@endif

@@ -5,6 +5,8 @@ namespace App\Services\Demo;
 use App\Models\AmcContract;
 use App\Models\Asset;
 use App\Models\AssetBom;
+use App\Models\CustomReport;
+use App\Models\Batch;
 use App\Models\Attachment;
 use App\Models\Calibration;
 use App\Models\CapacityLog;
@@ -35,6 +37,8 @@ use App\Models\SafetyPermit;
 use App\Models\VendorService;
 use App\Services\ApprovalWorkflowService;
 use App\Services\DocumentNumberService;
+use App\Services\ReportBuilder;
+use App\Services\FactoryWorkService;
 use App\Services\MaintenanceRequestService;
 use App\Services\PlantLogService;
 use App\Services\PreventiveMaintenanceService;
@@ -114,6 +118,8 @@ class ShowcaseService
     ];
 
     /** Tables emptied by clear(), children first. Masters (machines, departments, users, settings) are not in here. */
+    protected const REPORTS = [['Repair cost by department', ['dataset' => 'work_orders', 'group' => ['department'], 'columns' => ['labour', 'downtime', 'cost']]], ['Runs and labour by process', ['dataset' => 'runs', 'group' => ['process'], 'columns' => ['hours', 'labour_hours', 'efficiency']]], ['All machines', ['dataset' => 'machines', 'columns' => ['machine_code', 'machine', 'department', 'category', 'status', 'capacity', 'unit']]]];
+
     protected const ACTIVITY = [
         'pm_notifications', 'pm_attachments', 'pm_meeting_actions', 'pm_meeting_assets', 'pm_meetings', 'pm_work_order_holds', 'pm_register_entries', 'pm_register_points', 'pm_purchase_quotes', 'pm_purchase_items', 'pm_purchases', 'pm_tool_moves', 'pm_tools', 'pm_log_items', 'pm_logs', 'pm_schedules', 'pm_loto_records', 'pm_safety_permits', 'pm_work_order_verifications', 'pm_work_order_labour', 'pm_work_order_tasks',
         'pm_stock_transactions', 'pm_purchase_requests', 'pm_approvals', 'pm_technical_assessment_spares', 'pm_technical_assessments', 'pm_request_inspections', 'pm_work_orders', 'pm_requests', 'pm_plans',
@@ -169,6 +175,7 @@ class ShowcaseService
                 $this->meters();
                 $this->runsOut();
                 $this->papers();
+                $this->extras();
                 $this->quietAlerts();
                 Setting::updateOrCreate(['key' => 'pm.demo_data'], ['value' => '1', 'label' => 'Demo data is loaded', 'group' => 'system']);
             });
@@ -198,6 +205,9 @@ class ShowcaseService
         DB::table('pm_history')->where(fn ($q) => $q->where('model_type', '!=', Asset::class)->orWhereNotIn('action', ['created', 'updated']))->delete();
         // Sample machines, times and capacities go; what somebody changed since then stays
         $samples = json_decode((string) Setting::get('pm.demo_samples', '{}'), true) ?: [];
+        foreach ($samples['labour'] ?? [] as $id => $n) {
+            Process::whereKey($id)->where('standard_labour', $n)->update(['standard_labour' => null]);
+        }
         foreach ($samples['times'] ?? [] as $id => $hours) {
             Process::whereKey($id)->where('standard_hours', $hours)->update(['standard_hours' => null]);
         }
@@ -211,13 +221,14 @@ class ShowcaseService
         DB::table('pm_assets')->whereIn('id', $made)->delete();
         Asset::withoutGlobalScopes()->whereIn('status', ['breakdown', 'under_maintenance'])->update(['status' => 'active']);
         Vendor::where('code', 'like', 'DEMO-%')->delete();
+        CustomReport::whereIn('name', array_column(self::REPORTS, 0))->whereIn('user_id', User::where('email', 'like', '%@plant.com')->select('id'))->delete();
         User::where('email', 'like', '%@plant.com')->where('id', '!=', Auth::id())->update(['is_active' => false]);
         Setting::updateOrCreate(['key' => 'pm.demo_data'], ['value' => '0']);
     }
 
     // ------------------------------------------------------------------ People and machines
 
-    protected array $samples = ['times' => [], 'rates' => []];
+    protected array $samples = ['times' => [], 'rates' => [], 'labour' => []];
 
     /** A company without machines gets some, so switching the company shows a full app too. */
     protected function sampleMachines(): void
@@ -248,6 +259,13 @@ class ShowcaseService
             }
             $process->update(['standard_hours' => $hours]);
             $this->samples['times'][$process->id] = $hours;
+        }
+        // Work by hand needs more people than a machine that runs by itself
+        foreach (Process::whereNull('standard_labour')->get() as $process) {
+            $name = strtoupper($process->name);
+            $n = preg_match('/PACK|CLEAN|WASH|CUTT|SORT|PILLS|HAND/', $name) ? 6 : (preg_match('/GRIND|KHARAL|GHUTAI|BOIL|DECOCT|PITTI|MAKING/', $name) ? 4 : (preg_match('/FERMENT|MATUR|SEDIMENT|READY/', $name) ? 1 : 2 + $process->id % 2));
+            $process->update(['standard_labour' => $n]);
+            $this->samples['labour'][$process->id] = $n;
         }
         foreach (Asset::with(['category', 'processes'])->where('rated_capacity', '>', 0)->whereIn('capacity_unit', ['kg', 'g', 'litre'])->whereHas('category', fn ($q) => $q->whereIn('name', array_keys(self::RATES)))->get() as $asset) {
             [$size, $unit, $basis] = self::RATES[$asset->category->name];
@@ -289,7 +307,9 @@ class ShowcaseService
     protected function pickMachines(): void
     {
         $this->machines = collect();
-        $all = Asset::with(['category', 'processes'])->where('status', 'active')->where('rated_capacity', '>', 0)->whereNotNull('department_id')->orderBy('id')->get();
+        // Machines that really have work in the ERP come first
+        $entries = app(FactoryWorkService::class)->entries();
+        $all = Asset::with(['category', 'processes'])->where('status', 'active')->where('rated_capacity', '>', 0)->whereNotNull('department_id')->orderBy('id')->get()->sortByDesc(fn ($a) => $entries[$a->id] ?? 0)->values();
         foreach (self::PROCESSES as $category => [, , $limit]) {
             $groups = $all->filter(fn ($a) => $a->category?->name === $category)->groupBy(fn ($a) => $a->entity_id . '|' . $a->department_id)->map->values();
             $limit = (int) ceil($limit * 1.4);
@@ -337,13 +357,17 @@ class ShowcaseService
         $span  = max(1, $start->diffInDays($this->now));
         $operators = [$this->users['employee']->id, $this->users['operator']->id];
         $departmentBase = [];
-        $rows = [];
-        $stops = [];
         $why = [['lunch', null], ['power_cut', 'Line was off'], ['no_material', 'Waiting for the store'], ['repair', 'Belt set again'], ['cleaning', null], ['lunch', null], ['repair', 'Bolt tightened'], ['no_worker', null]];
         $stopRow = fn ($asset, $process, $from, $to, $w) => ['asset_id' => $asset->id, 'process_id' => $process->id, 'started_at' => $from->toDateTimeString(), 'ended_at' => $to?->toDateTimeString(), 'reason' => $w[0], 'remarks' => $w[1], 'created_by' => $operators[0], 'created_at' => $from->toDateTimeString(), 'updated_at' => $from->toDateTimeString()];
         $batch = 1000;
 
+        // Product, amount and day come from the ERP where it has them; only hours, stops and labour are samples
+        [$rows, $stops, $real] = $this->realRuns($start, $operators, $why, $stopRow);
+
         foreach ($this->machines as $i => $asset) {
+            if (isset($real[$asset->entity_id])) {
+                continue;
+            }
             $processes = $this->processesOf($asset);
             $departmentBase[$asset->department_id] ??= mt_rand(70, 84);
             $base = $departmentBase[$asset->department_id] + mt_rand(-7, 7);
@@ -414,6 +438,7 @@ class ShowcaseService
                     $time = $time->min($this->now->copy()->subMinutes(330));
                 }
                 // Nothing may still be written for the same time
+                $item = collect($rows)->where('asset_id', $asset->id)->last()['item_name'] ?? null;
                 $rows = array_values(array_filter($rows, fn ($r) => $r['asset_id'] !== $asset->id || ($r['stopped_at'] && $r['stopped_at'] <= $time->toDateTimeString())));
                 $stops = array_values(array_filter($stops, fn ($r) => $r['asset_id'] !== $asset->id || $r['ended_at'] <= $time->toDateTimeString()));
                 // One machine per company ran twice today and stands now with a problem
@@ -431,7 +456,7 @@ class ShowcaseService
                 if ($pause) {
                     $stops[] = $stopRow($asset, $process, $this->now->copy()->subMinutes(25), null, [$pause['pause_reason'], null]);
                 }
-                $rows[] = $pause + $this->runRow($asset, $process, $c, $rated, $ratedHours, $time, $operators[$n % 2], $batch++, $n);
+                $rows[] = $pause + ($item ? ['item_name' => $item] : []) + $this->runRow($asset, $process, $c, $rated, $ratedHours, $time, $operators[$n % 2], $batch++, $n);
             }
         }
         foreach (array_chunk($rows, 400) as $chunk) {
@@ -442,13 +467,88 @@ class ShowcaseService
         }
     }
 
+    /**
+     * Runs made from the production entries of the ERP. Real: day, product, process, what came out. The ERP does not know
+     * the machine for sure and has no running hours, so the machine is one of the possible ones and the hours are samples.
+     * @return array{0:array, 1:array, 2:array<int,true>} runs, stops, companies that have real work
+     */
+    protected function realRuns(Carbon $start, array $operators, array $why, callable $stopRow): array
+    {
+        $rows = $stops = $real = $free = $does = [];
+        $assets = Asset::with(['category', 'processes'])->where('is_demo', false)->where('status', 'active')->where('rated_capacity', '>', 0)->whereNotNull('department_id')->get()->keyBy('id');
+        $processes = Process::where('is_active', true)->get()->keyBy('id');
+        $base = [];
+        $number = 0;
+        foreach (Batch::with('product')->where('started_at', '>=', $start)->where('output', '>', 0)->whereNotNull('unit')->whereNotNull('process_id')->orderBy('started_at')->lazy(1000) as $b) {
+            $process = $processes->get($b->process_id);
+            $day = $b->started_at;
+            $pick = null;
+            foreach ($process ? array_slice($b->machines ?? [], 0, 40) : [] as $id) {
+                if (!$asset = $assets->get($id)) {
+                    continue;
+                }
+                $c = $does[$id][$process->id] ??= ProductionLogService::capacity($asset, $process);
+                if ($c['capacity'] && Units::convert(1, $b->unit, $c['unit']) !== null && (!$pick || ($free[$id] ?? 0) < ($free[$pick->id] ?? 0))) {
+                    $pick = $asset;
+                }
+            }
+            if (!$pick) {
+                continue;
+            }
+            $real[$pick->entity_id] = true;
+            $c = $does[$pick->id][$process->id];
+            $byBatch = $c['basis'] === 'batch';
+            $standard = $byBatch ? ($c['hours'] ?: 6) : 8;
+            [$rated, $ratedHours] = Units::rating($c['capacity'], $c['basis'], $c['hours'] ?: $standard);
+            $made = Units::convert($b->output, $b->unit, $c['unit']);
+            $base[$pick->id] ??= mt_rand(68, 90);
+            $speed = max(45, min(104, $base[$pick->id] + mt_rand(-7, 7))) / 100;
+            // A vat needs its days whether it is full or not
+            $hours = $standard > 24 ? $standard * mt_rand(95, 108) / 100 : max(.25, $made / $rated * $ratedHours / $speed);
+            if ($hours > max(14, $standard * 1.5) || $made > $rated * 20) {
+                continue; // far more than this machine can do: several machines, or a wrong entry
+            }
+            $from = Carbon::createFromTimestamp(max($day->copy()->startOfDay()->setTime(8 + $number % 3, 15 * ($number % 4))->timestamp, $free[$pick->id] ?? 0));
+            if ($standard <= 24 && $from->hour >= 18) {
+                $from->addDay()->setTime(8, 0);
+            }
+            if ($from->diffInDays($day) > 5) {
+                continue;
+            }
+            $stop = (clone $from)->addMinutes((int) round($hours * 60));
+            if ($stop->gte($this->now)) {
+                continue;
+            }
+            $n = $number++;
+            $w = $why[$n % count($why)];
+            $paused = $standard <= 24 && $hours > 1 && $n % 5 < 2 ? [20, 30, 45, 60, 90][$n % 5 + $n % 3] : 0;
+            $part = $paused ? [.4, .5, .6][$n % 3] : 1;
+            $reason = $n % 17 ? 'completed' : ['breakdown', 'no_material', 'cleaning', 'power_cut'][intdiv($n, 17) % 4];
+            $at = $from;
+            foreach ($paused ? [$part, 1 - $part] : [1] as $k => $share) {
+                $to = (clone $at)->addMinutes(max(1, (int) round($hours * 60 * $share)));
+                $out = $k ? round($made - round($made * $part, 2), 2) : round($made * $share, 2);
+                $rows[] = ['stopped_at' => $to->toDateTimeString(), 'is_running' => false, 'stop_reason' => $paused && !$k ? $w[0] : $reason, 'hours_run' => max(.02, round($hours * $share, 2)), 'output_quantity' => $out, 'entered_quantity' => $out, 'entered_unit' => $c['unit'], 'updated_at' => $to->toDateTimeString(),
+                    'job_no' => $b->job_id ? (string) $b->job_id : null, 'batch_no' => $b->entry_no, 'item_name' => $b->product ? mb_substr($b->product->name, 0, 150) : null, 'batch_id' => $b->id] + $this->runRow($pick, $process, $c, $rated, $ratedHours, $at, $operators[$n % 2], $n, $n);
+                if ($paused && !$k) {
+                    $stops[] = $stopRow($pick, $process, $to, $at = (clone $to)->addMinutes($paused), $w);
+                } elseif ($reason !== 'completed') {
+                    $stops[] = $stopRow($pick, $process, $to, (clone $to)->addMinutes(30 + $n % 5 * 25)->min($this->now), [$reason, $reason === 'breakdown' ? 'Technician called' : null]);
+                    $to = (clone $to)->addMinutes(30 + $n % 5 * 25);
+                }
+            }
+            $free[$pick->id] = $to->timestamp + ($standard > 24 ? 86400 : 900);
+        }
+        return [$rows, $stops, $real];
+    }
+
     /** One run, still going. */
     protected function runRow(Asset $asset, Process $process, array $c, ?float $rated, ?float $ratedHours, Carbon $time, int $operator, int $batch, int $n): array
     {
         $items = self::ITEMS[$asset->category?->name] ?? ($asset->capacity_unit === 'litre' ? ['Dashmoolarishta', 'Bael sharbat', 'Brahmi syrup'] : ['Triphala churna', 'Hingwashtak churna', 'Ashwagandha churna']);
         return ['asset_id' => $asset->id, 'process_id' => $process->id, 'job_no' => 'J-' . (4000 + intdiv($batch, 3)), 'batch_no' => 'B' . $batch, 'item_name' => $items[$n % count($items)], 'log_date' => $time->toDateString(), 'started_at' => $time->toDateTimeString(), 'stopped_at' => null, 'is_running' => true,
             'paused_at' => null, 'paused_minutes' => 0, 'pause_reason' => null, 'stop_reason' => null, 'hours_run' => null, 'output_quantity' => null, 'entered_quantity' => null, 'entered_unit' => null, 'rated_capacity' => $rated, 'capacity_hours' => $ratedHours, 'capacity_basis' => $c['basis'], 'unit' => $c['unit'],
-            'operator_id' => $operator, 'created_by' => $operator, 'created_at' => $time->toDateTimeString(), 'updated_at' => $time->toDateTimeString()];
+            'operator_id' => $operator, 'labour_count' => max(1, (int) $process->standard_labour + [0, 0, 1, 0, -1][$batch % 5]), 'batch_id' => null, 'created_by' => $operator, 'created_at' => $time->toDateTimeString(), 'updated_at' => $time->toDateTimeString()];
     }
 
     /** Processes of a machine with its capacity in each: from the ERP list, or one made for the demo. */
@@ -588,6 +688,9 @@ class ShowcaseService
             app(StockLedgerService::class)->record(['spare_id' => $item->id, 'type' => 'issue', 'quantity' => mt_rand(1, 2), 'work_order_id' => $order->id, 'transaction_date' => $at->toDateString()]);
         }
         $order->labour()->create(['user_id' => $this->users[$technician]->id, 'work_date' => $at->toDateString(), 'hours' => max(1, $down), 'rate' => 250]);
+        if ($order->id % 3 === 0) { // helpers without a login
+            $order->labour()->create(['user_id' => null, 'name' => 'Helpers', 'people' => 2 + $order->id % 2, 'work_date' => $at->toDateString(), 'hours' => max(1, round($down / 2, 1)), 'rate' => 90]);
+        }
         $orders->complete($order->fresh(), ['actual_problem_found' => $text, 'work_performed' => $fix, 'downtime_hours' => $down, 'other_cost' => round($cost * .6)]);
         if ($stop === 5) {
             return;
@@ -681,12 +784,15 @@ class ShowcaseService
         }
         // Some departments keep their own tools
         $own = [[$this->users['electrician']->department_id ?? null, ['electric', 'measure']], [$this->users['depthead']->department_id, ['hand', 'safety']]];
+        foreach (Asset::whereNotNull('department_id')->distinct()->orderBy('department_id')->pluck('department_id')->diff(array_column($own, 0))->values() as $i => $id) {
+            $own[] = [$id, [['hand', 'safety'], ['hand', 'measure'], ['power', 'hand']][$i % 3]];
+        }
         foreach ($this->companies() as $c => $entity) {
             foreach ($own as $o => [$department, $kinds]) {
                 foreach ($department ? array_slice(array_values(array_filter(Tool::COMMON, fn ($t) => in_array($t[2], $kinds))), 0, 9) : [] as $i => [$name, $size, $kind, $needed]) {
                     $this->at('store', $this->now->copy()->subMonths(5));
                     $tool = Tool::create(['entity_id' => $entity, 'department_id' => $department, 'name' => $name, 'size' => $size, 'kind' => $kind, 'needed_qty' => max(1, intdiv($needed, 2)), 'place' => 'Cupboard ' . ($o + 1)]);
-                    if (($i + $c) % 4 !== 1) {
+                    if (($i + $c + $o) % 4 !== 1) {
                         $service->add($tool, $tool->needed_qty, 'First count');
                     }
                 }
@@ -958,6 +1064,40 @@ class ShowcaseService
         }
     }
 
+    /** Small things, so no page of the demo is empty. */
+    protected function extras(): void
+    {
+        $this->at('technician', $this->now);
+        $spares = Spare::orderBy('id')->limit(12)->get();
+        foreach ($this->machines->take(30) as $i => $asset) {
+            foreach ([0, 5] as $k) {
+                $spare = $spares[($i + $k) % max(1, $spares->count())] ?? null;
+                if ($spare) {
+                    AssetBom::firstOrCreate(['asset_id' => $asset->id, 'spare_id' => $spare->id], ['quantity' => 1 + $i % 2, 'unit' => $spare->uom, 'criticality' => $k ? 'medium' : 'high']);
+                }
+            }
+            foreach ([60, 30, 1] as $k => $ago) {
+                DB::table('pm_asset_readings')->insert(['asset_id' => $asset->id, 'reading_date' => $this->now->copy()->subDays($ago)->toDateString(), 'reading_type' => $i % 2 ? 'temperature' : 'vibration', 'value' => $i % 2 ? 48 + $i % 9 + $k * 2 : 2.1 + $i % 4 * .3 + $k * .2, 'recorded_by' => Auth::id(), 'created_at' => now(), 'updated_at' => now()]);
+            }
+        }
+        foreach (DB::table('pm_technical_assessments')->orderByDesc('id')->limit(40)->pluck('id') as $i => $id) {
+            if ($spare = $spares[$i % max(1, $spares->count())] ?? null) {
+                DB::table('pm_technical_assessment_spares')->insert(['assessment_id' => $id, 'spare_id' => $spare->id, 'spare_name' => $spare->name, 'quantity' => 1 + $i % 2, 'estimated_cost' => $spare->unit_cost * (1 + $i % 2), 'created_at' => now(), 'updated_at' => now()]);
+            }
+        }
+        foreach (WorkOrder::latest('id')->limit(25)->get() as $order) {
+            foreach (['Switch off and lock the machine', 'Check and repair', 'Clean and test run'] as $k => $text) {
+                $done = $order->status === 'closed' || ($order->status === 'in_progress' && $k === 0);
+                DB::table('pm_work_order_tasks')->insert(['work_order_id' => $order->id, 'description' => $text, 'is_done' => $done, 'done_by' => $done ? $order->assigned_to : null, 'done_at' => $done ? $order->updated_at : null, 'created_at' => $order->created_at, 'updated_at' => $order->updated_at]);
+            }
+        }
+        foreach (self::REPORTS as [$name, $definition]) {
+            $clean = ReportBuilder::clean($definition);
+            CustomReport::create(['name' => $name, 'dataset' => $clean['dataset'], 'definition' => $clean, 'is_shared' => true, 'user_id' => $this->users['manager']->id ?? Auth::id()]);
+        }
+        Carbon::setTestNow($this->now);
+    }
+
     protected function contractsAndInspections(): void
     {
         $this->at('compliance', $this->now);
@@ -984,6 +1124,10 @@ class ShowcaseService
                 $c->status = 'under_calibration';
             }
             $c->save();
+            foreach ([1, 0] as $k) {
+                $on = $last->copy()->subDays($every * $k);
+                $c->records()->create(['calibration_date' => $on->toDateString(), 'next_due_date' => $on->copy()->addDays($every)->toDateString(), 'certificate_no' => 'SAMPLE-C' . $c->id . $k, 'agency' => 'Sample Calibration Lab', 'result' => 'passed', 'recorded_by' => Auth::id()]);
+            }
         }
     }
 }

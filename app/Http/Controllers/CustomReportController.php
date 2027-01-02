@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\CustomReport;
 use App\Services\ReportBuilder;
-use App\Services\ReportExportService;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 
 /** Build your own report: choose data, columns, filters and grouping, then view, export or save. */
@@ -34,15 +34,8 @@ class CustomReportController extends Controller
         $run = !$editing || $request->has('dataset') || $saved;
         $data = $run ? ReportBuilder::run($definition, $from, $to) : null;
 
-        if ($data && $request->export === 'csv') {
-            return ReportExportService::csv($title, $data['columns'], $data['rows'], $data['totals']);
-        }
-        if ($data && $request->export === 'pdf') {
-            if (count($data['rows']) > 1500) {
-                flash_toast('warning', 'This report has more than 1,500 rows. Please use Excel, or choose a shorter period.');
-                return redirect()->to($request->fullUrlWithoutQuery('export'));
-            }
-            return ReportExportService::pdf($title, $data['columns'], $data['rows'], compact('from', 'to'), $data['totals']);
+        if ($data) {
+            app(PageTools::class)->table($saved ? 'own-report-' . $saved->id : 'own-report', $title, $data['columns'], $data['rows'], ['totals' => $data['totals'] ?? [], 'from' => $from, 'to' => $to]);
         }
         return view('reports.builder', compact('definition', 'sets', 'data', 'from', 'to', 'saved', 'title', 'editing') + [
             'mayEdit' => $request->user()->hasPermission('pm.reports.build'),

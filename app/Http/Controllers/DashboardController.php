@@ -17,6 +17,7 @@ use App\Models\WorkOrder;
 use App\Services\EfficiencyService;
 use App\Services\RequestTrackingService;
 use Carbon\Carbon;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 
@@ -63,6 +64,17 @@ class DashboardController extends Controller
             'efficiency'  => $this->machines($f, $before),
             'maintenance' => $this->maintenance($f, $before, $group),
         };
+
+        app(PageTools::class)->tables('analytics', 'Charts and figures', function () use ($f) {
+            $figures = ['hours' => 'Hours run', 'efficiency' => 'Efficiency %', 'lost' => 'Hours lost', 'availability' => 'Availability %'];
+            $breaks = $this->breakdowns($f)->get(['id', 'asset_id'])->countBy('asset_id');
+            $cost = $this->closedOrders($f)->get(['id', 'asset_id', 'actual_cost', 'downtime_hours'])->groupBy('asset_id');
+            return [
+                ['title' => 'Departments', 'columns' => ['name' => 'Department'] + $figures, 'rows' => $this->efficiency->byDepartment($f)->values()->map(fn ($r) => ['name' => is_object($r['department'] ?? null) ? $r['department']->name : ($r['name'] ?? '')] + $r)->all()],
+                ['title' => 'Machines', 'columns' => ['name' => 'Machine', 'code' => 'Code', 'd' => 'Department'] + $figures + ['breaks' => 'Breakdowns', 'cost' => 'Repair cost'], 'rows' => $this->efficiency->byMachine($f)->values()->map(fn ($r) => ['name' => $r['asset']->name, 'code' => $r['asset']->asset_code, 'd' => $r['asset']->department?->name, 'breaks' => $breaks[$r['asset']->id] ?? 0, 'cost' => round($cost->get($r['asset']->id)?->sum('actual_cost') ?? 0, 2)] + $r)->all()],
+                ['title' => 'Processes', 'columns' => ['name' => 'Process'] + $figures, 'rows' => $this->efficiency->byProcess($f)->values()->map(fn ($r) => ['name' => is_object($r['process'] ?? null) ? $r['process']->name : ($r['name'] ?? '')] + $r)->all()],
+            ];
+        }, ['from' => $f['from'], 'to' => $f['to']]);
 
         return view('dashboard.' . $view, $data + [
             'view' => $view, 'period' => $period, 'from' => $f['from'], 'to' => $f['to'], 'group' => $group,

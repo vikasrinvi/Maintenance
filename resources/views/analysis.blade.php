@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', 'Analysis report')
 @section('page-title', 'Analysis report')
-@section('page-actions')<button type="button" class="btn btn-light border" onclick="window.print()"><i class="bi bi-printer"></i> Print or PDF</button> <a href="{{ request()->fullUrlWithQuery(['export' => 'csv']) }}" class="btn btn-light border"><i class="bi bi-file-earmark-spreadsheet"></i> Excel</a>@endsection
+@section('page-actions')<button type="button" class="btn btn-light border" onclick="window.print()"><i class="bi bi-printer"></i> Print or PDF</button>@endsection
 @section('content')
 @php
     $svc = app(\App\Services\AnalysisService::class); $w = $r['weeks']; $b = $r['breaks']; $t = $r['time']; $icon = ['bad' => 'bi-exclamation-octagon-fill', 'warn' => 'bi-exclamation-triangle-fill', 'good' => 'bi-check-circle-fill', 'info' => 'bi-info-circle-fill'];

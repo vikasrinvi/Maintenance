@@ -248,7 +248,7 @@ class AnalysisService
     {
         $ids = $jobs->modelKeys();
         $parts = StockTransaction::whereIn('work_order_id', $ids)->whereIn('type', ['issue', 'return'])->selectRaw("work_order_id, SUM(CASE WHEN type = 'issue' THEN quantity ELSE -quantity END * unit_cost) as v")->groupBy('work_order_id')->pluck('v', 'work_order_id');
-        $labour = \DB::table('pm_work_order_labour')->whereIn('work_order_id', $ids)->selectRaw('work_order_id, SUM(hours * rate) as v')->groupBy('work_order_id')->pluck('v', 'work_order_id');
+        $labour = \DB::table('pm_work_order_labour')->whereIn('work_order_id', $ids)->selectRaw('work_order_id, SUM(hours * people * rate) as v')->groupBy('work_order_id')->pluck('v', 'work_order_id');
         $months = [];
         for ($m = Carbon::parse($this->f['from'])->startOfMonth(); $m->lte(Carbon::parse($this->f['to'])); $m->addMonth()) {
             $months[$m->format('Y-m')] = ['label' => $m->format('M Y'), 'parts' => 0.0, 'labour' => 0.0, 'other' => 0.0];

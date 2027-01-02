@@ -11,7 +11,7 @@ $color = fn ($e) => $e >= $target ? 'success' : ($e >= $target - 15 ? 'warning' 
 $may = auth()->user()->hasPermission('pm.production.manage');
 $reasonsList = \App\Models\MachineStop::REASONS;
 @endphp
-@section('page-actions')<a href="{{ $link(['export' => 'csv']) }}" class="btn btn-success"><i class="bi bi-file-earmark-spreadsheet"></i> Excel</a> <button type="button" class="btn btn-light border" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>@endsection
+@section('page-actions')<button type="button" class="btn btn-light border" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>@endsection
 @section('content')
 <div class="day-bar"><a href="{{ $link(['month' => $month->copy()->subMonth()->format('Y-m')]) }}" class="btn btn-light border" aria-label="Month before"><i class="bi bi-chevron-left"></i></a><strong>{{ $month->format('F Y') }}</strong>@if($month->copy()->addMonth()->lte(now()))<a href="{{ $link(['month' => $month->copy()->addMonth()->format('Y-m')]) }}" class="btn btn-light border" aria-label="Next month"><i class="bi bi-chevron-right"></i></a>@endif</div>
 <form method="GET" class="run-search no-print"><input type="hidden" name="month" value="{{ $month->format('Y-m') }}">

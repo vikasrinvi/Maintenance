@@ -9,6 +9,7 @@ use App\Models\Department;
 use App\Services\AttachmentService;
 use App\Services\ComplianceService;
 use App\Services\DocumentNumberService;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 
 class ComplianceController extends Controller
@@ -19,13 +20,13 @@ class ComplianceController extends Controller
 
     public function index(Request $request)
     {
-        $compliances = Compliance::with(['asset', 'department'])
+        $compliances = app(PageTools::class)->list(Compliance::with(['asset', 'department'])
             ->when($request->status, fn ($q, $v) => $q->where('status', $v))
             ->when($request->due, fn ($q) => $q->whereIn('status', ['due_soon', 'overdue']))
             ->when($request->compliance_type, fn ($q, $v) => $q->where('compliance_type', $v))
             ->when($request->department_id, fn ($q, $v) => $q->where('department_id', $v))
             ->when($request->q, fn ($q, $v) => $q->where(fn ($s) => $s->where('inspection_name', 'like', "%$v%")->orWhere('compliance_no', 'like', "%$v%")->orWhere('certificate_no', 'like', "%$v%")))
-            ->orderBy('next_due_date')->paginate(20)->withQueryString();
+            ->orderBy('next_due_date'), 'compliances', 20);
 
         return view('compliances.index', ['compliances' => $compliances, 'types' => Category::ofType('compliance')->get(), 'departments' => Department::forLists()->get()]);
     }

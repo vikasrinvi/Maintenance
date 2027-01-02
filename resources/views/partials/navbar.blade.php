@@ -27,7 +27,7 @@ $hindi = app()->getLocale() === 'hi';
     </nav>
 </header>
 @if(\App\Services\Demo\ShowcaseService::active())
-<div class="demo-note"><strong>Demo data.</strong> <span>The machines are yours, the work and figures are samples.</span>@php $made = \App\Models\Asset::withoutGlobalScopes()->where('is_demo', true)->value('entity_id'); @endphp @if($made)<span>Sample machines too:</span> <span data-no-translate>{{ $companies->firstWhere('id', $made)?->short_name }}</span>@endif @can('pm.settings.manage') <a href="{{ route('admin.erp.index') }}#demo">Remove it</a>@endcan</div>
+<div class="demo-note"><strong>Demo data.</strong> <span>{{ \App\Models\CapacityLog::whereNotNull('batch_id')->exists() ? 'Machines, products and amounts are from your ERP. Hours, labour and repairs are samples.' : 'The machines are yours, the work and figures are samples.' }}</span>@php $made = \App\Models\Asset::withoutGlobalScopes()->where('is_demo', true)->value('entity_id'); @endphp @if($made)<span>Sample machines too:</span> <span data-no-translate>{{ $companies->firstWhere('id', $made)?->short_name }}</span>@endif @can('pm.settings.manage') <a href="{{ route('admin.erp.index') }}#demo">Remove it</a>@endcan</div>
 @endif
 
 @if($companies->count() > 1)

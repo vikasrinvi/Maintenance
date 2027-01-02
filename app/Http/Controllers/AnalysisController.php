@@ -6,8 +6,8 @@ use App\Models\Asset;
 use App\Models\Department;
 use App\Services\AnalysisService;
 use App\Services\EntityContext;
-use App\Services\ReportExportService;
 use Carbon\Carbon;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 
 /** Analysis report: conclusions first, then the figures behind them. Print or PDF from the browser, tables to Excel. */
@@ -36,15 +36,16 @@ class AnalysisController extends Controller
             'f' => $f, 'period' => $period, 'locked' => $limit !== null, 'department' => $department ? Department::find($department) : null, 'company' => app(EntityContext::class)->label(), 'target' => (float) setting('pm.efficiency_target', 85),
             'departments' => Department::whereIn('id', Asset::whereNotNull('department_id')->distinct()->pluck('department_id'))->orderBy('name')->get(['id', 'name']),
         ];
-        return $request->query('export') === 'csv' ? $this->csv($data) : view('analysis', $data);
+        app(PageTools::class)->tables('analysis', 'Analysis report', fn () => $this->sheets($data), ['from' => $f['from'], 'to' => $f['to'], 'lead' => array_filter([$data['department']?->name])]);
+        return view('analysis', $data);
     }
 
-    protected function csv(array $d)
+    protected function sheets(array $d): array
     {
         $r = $d['r'];
         $name = fn ($a) => $a ? $a->name . ' (' . $a->asset_code . ')' : '-';
         $table = fn (string $title, array $columns, $rows) => ['title' => $title, 'columns' => $columns, 'rows' => collect($rows)->values()->all(), 'none' => 'Nothing in this period'];
-        return ReportExportService::csvSections('Analysis report ' . $d['f']['from'] . ' to ' . $d['f']['to'], [$d['company'], 'Analysis report, ' . show_date($d['f']['from']) . ' to ' . show_date($d['f']['to']) . ($d['department'] ? ', ' . $d['department']->name : '')], [
+        return [
             $table('What the figures say', ['a' => 'Finding', 'b' => 'Explanation', 'c' => 'What to do'], array_map(fn ($x) => ['a' => $x[0], 'b' => $x[1], 'c' => $x[2]], $r['findings'])),
             $table('Where the machine hours go', ['name' => 'What', 'hours' => 'Hours', 'share' => 'Share %'], $r['time']['rows']->map(fn ($x) => ['hours' => round($x['hours'], 1)] + $x)),
             $table('Machines with the most lost hours', ['m' => 'Machine', 'd' => 'Department', 'hours' => 'Lost hours', 'stopped' => 'Stopped', 'slow' => 'Too slow', 'efficiency' => 'Efficiency %', 'all' => 'Added up %', 'why' => 'Main reason'], $r['machines']['rows']->map(fn ($x) => ['m' => $name($x['asset']), 'd' => $x['asset']->department?->name] + $x)),
@@ -56,6 +57,6 @@ class AnalysisController extends Controller
             $table('Hours to win', ['a' => 'Process', 'm' => 'Machine', 'runs' => 'Runs', 'low' => 'Slow run %', 'half' => 'Usual %', 'high' => 'Good run %', 'win' => 'Hours to win'], $r['processes']->map(fn ($x) => ['a' => $x['process']?->name, 'm' => $name($x['asset'])] + $x)),
             $table('Departments', ['name' => 'Department', 'machines' => 'Machines', 'hours' => 'Hours run', 'efficiency' => 'Efficiency %', 'lost' => 'Hours too slow', 'breaks' => 'Breakdowns', 'cost' => 'Repair cost'], $r['departments']),
             $table('Repair cost by month', ['label' => 'Month', 'parts' => 'Parts', 'labour' => 'Labour', 'other' => 'Supplier and other'], array_map(fn ($x) => array_map(fn ($v) => is_float($v) ? round($v) : $v, $x), $r['cost']['months'])),
-        ]);
+        ];
     }
 }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Asset;
 use App\Models\Department;
 use App\Services\MachineNeedsService;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 
@@ -14,7 +15,10 @@ class MachineNeedsController extends Controller
     {
         $limit = $request->user()->departmentLimit();
         $department = $limit ?? ($request->integer('department_id') ?: null);
-        $all = $limit === 0 ? collect() : $service->all($department);
+        [$from, $to] = app(PageTools::class)->period(today()->subDays(89));
+        $all = $limit === 0 ? collect() : $service->all($department, $from, $to);
+        app(PageTools::class)->table('machine-needs', 'What machines need', ['name' => 'Machine', 'code' => 'Code', 'department' => 'Department', 'efficiency' => 'Efficiency %', 'breakdowns' => 'Breakdowns', 'needs' => 'What it needs'],
+            $all->map(fn ($r) => ['name' => $r['asset']->name, 'code' => $r['asset']->asset_code, 'department' => $r['asset']->department?->name, 'needs' => implode(' ', array_column($r['needs'], 1))] + $r)->all(), ['dates' => true, 'label' => 'Efficiency and breakdowns of', 'from' => $from, 'to' => $to]);
         $page = max(1, $request->integer('page'));
 
         return view('machine-needs', [

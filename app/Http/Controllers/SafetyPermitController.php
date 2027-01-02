@@ -10,6 +10,7 @@ use App\Models\WorkOrder;
 use App\Services\AttachmentService;
 use App\Services\DocumentNumberService;
 use App\Services\NotificationService;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -22,11 +23,11 @@ class SafetyPermitController extends Controller
 {
     public function index(Request $request)
     {
-        $permits = SafetyPermit::with(['asset', 'workOrder', 'issuer', 'approver'])
+        $permits = app(PageTools::class)->list(SafetyPermit::with(['asset', 'workOrder', 'issuer', 'approver'])
             ->when($request->status, fn ($q, $v) => $q->where('status', $v))
             ->when($request->permit_type, fn ($q, $v) => $q->where('permit_type', $v))
             ->when($request->q, fn ($q, $v) => $q->where('permit_no', 'like', "%$v%"))
-            ->latest()->paginate(20)->withQueryString();
+            ->latest(), 'permits', 20);
 
         return view('permits.index', compact('permits'));
     }

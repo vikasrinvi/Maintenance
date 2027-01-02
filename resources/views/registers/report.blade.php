@@ -2,7 +2,7 @@
 @section('title', 'Report of the day')
 @section('page-title', 'Report of the day')
 @php $link = fn ($d, $more = []) => route('registers.report', ['date' => $d->toDateString()] + $more); @endphp
-@section('page-actions')<a href="{{ $link($date, ['export' => 'csv']) }}" class="btn btn-success"><i class="bi bi-file-earmark-spreadsheet"></i> Excel</a> <a href="{{ $link($date, ['export' => 'pdf']) }}" class="btn btn-danger"><i class="bi bi-file-earmark-pdf"></i> PDF</a> <button type="button" class="btn btn-light border" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>@endsection
+@section('page-actions')<button type="button" class="btn btn-light border" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>@endsection
 @section('content')
 <div class="day-bar"><a href="{{ $link($date->copy()->subDay()) }}" class="btn btn-light border" aria-label="Day before"><i class="bi bi-chevron-left"></i></a><strong>{{ $date->isToday() ? 'Today' : $date->format('l') }}, {{ $date->format('d M Y') }}</strong>@if(!$date->isToday())<a href="{{ $link($date->copy()->addDay()) }}" class="btn btn-light border" aria-label="Next day"><i class="bi bi-chevron-right"></i></a>@endif
     <form method="GET" class="no-print"><input type="date" name="date" value="{{ $date->toDateString() }}" max="{{ today()->toDateString() }}" class="form-control" data-autosubmit aria-label="Date"></form></div>

@@ -4,7 +4,7 @@
 @section('breadcrumb')<li class="breadcrumb-item active">Compliance</li>@endsection
 @section('page-actions')@can('pm.compliance.manage')<a href="{{ route('compliances.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> New Compliance Item</a>@endcan @endsection
 @section('content')
-<form class="filter-bar row g-2" method="GET">
+<form class="filter-bar row g-2" method="GET">@include('partials.keep-dates')
     <div class="col-md-3"><input name="q" value="{{ request('q') }}" class="form-control" placeholder="Name / number / certificate"></div>
     <div class="col-md-2"><select name="status" class="form-select" data-autosubmit><option value="">All statuses</option>@foreach(['valid', 'due_soon', 'overdue', 'failed'] as $s)<option value="{{ $s }}" @selected(request('status') == $s)>{{ status_label($s) }}</option>@endforeach</select></div>
     <div class="col-md-3"><select name="compliance_type" class="form-select" data-autosubmit><option value="">All types</option>@foreach($types as $t)<option value="{{ $t->name }}" @selected(request('compliance_type') == $t->name)>{{ $t->name }}</option>@endforeach</select></div>

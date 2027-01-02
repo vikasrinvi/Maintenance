@@ -9,12 +9,10 @@
 @endcan
 @endsection
 @section('content')
-<form class="filter-bar row g-2" method="GET">
+<form class="filter-bar row g-2" method="GET">@include('partials.keep-dates')
     <div class="col-md-2"><select name="log_type_id" class="form-select" data-autosubmit><option value="">All log types</option>@foreach($logTypes as $t)<option value="{{ $t->id }}" @selected(request('log_type_id') == $t->id)>{{ $t->name }}</option>@endforeach</select></div>
     <div class="col-md-2"><select name="department_id" class="form-select" data-autosubmit><option value="">All departments</option>@foreach($departments as $d)<option value="{{ $d->id }}" @selected(request('department_id') == $d->id)>{{ $d->name }}</option>@endforeach</select></div>
     <div class="col-md-2"><select name="asset_id" class="form-select" data-autosubmit><option value="">All equipment</option>@foreach($assets as $a)<option value="{{ $a->id }}" @selected(request('asset_id') == $a->id)>{{ $a->asset_code }} {{ $a->name }}</option>@endforeach</select></div>
-    <div class="col-md-2"><input type="date" name="from" value="{{ request('from') }}" class="form-control"></div>
-    <div class="col-md-2"><input type="date" name="to" value="{{ request('to') }}" class="form-control"></div>
     <div class="col-md-1 d-flex gap-1"><button class="btn btn-primary"><i class="bi bi-search"></i></button><a href="{{ route('daily-logs.index') }}" class="btn btn-light"><i class="bi bi-x"></i></a></div>
     <div class="col-12 small"><a href="{{ route('daily-logs.index', ['abnormal' => 1]) }}" class="text-danger">Abnormal readings only</a></div>
 </form>

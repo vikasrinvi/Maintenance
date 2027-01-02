@@ -5,13 +5,12 @@
 @section('page-actions')@can('pm.requests.create')<a href="{{ route('requests.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> New request</a>@endcan @endsection
 
 @section('content')
-<form class="filter-bar row g-2 align-items-end" method="GET">
+<form class="filter-bar row g-2 align-items-end" method="GET">@include('partials.keep-dates')
     <div class="col-md-2"><input type="text" name="q" value="{{ request('q') }}" class="form-control" placeholder="Request no / text"></div>
     <div class="col-md-2"><select name="status" class="form-select" data-autosubmit><option value="">All statuses</option>@foreach(\App\Models\MaintenanceRequest::STATUSES as $k => $v)<option value="{{ $k }}" @selected(request('status') == $k)>{{ $v }}</option>@endforeach</select></div>
     <div class="col-md-2"><select name="priority" class="form-select" data-autosubmit><option value="">All priorities</option>@foreach(\App\Models\MaintenanceRequest::PRIORITIES as $k => $v)<option value="{{ $k }}" @selected(request('priority') == $k)>{{ $v }}</option>@endforeach</select></div>
     <div class="col-md-2"><select name="request_type" class="form-select" data-autosubmit><option value="">All types</option>@foreach(\App\Models\MaintenanceRequest::TYPES as $k => $v)<option value="{{ $k }}" @selected(request('request_type') == $k)>{{ $v }}</option>@endforeach</select></div>
     <div class="col-md-2"><select name="department_id" class="form-select" data-autosubmit><option value="">All departments</option>@foreach($departments as $d)<option value="{{ $d->id }}" @selected(request('department_id') == $d->id)>{{ $d->name }}</option>@endforeach</select></div>
-    <div class="col-md-1"><input type="date" name="from" value="{{ request('from') }}" class="form-control" title="From"></div>
     <div class="col-md-1 d-flex gap-1"><button class="btn btn-primary w-100"><i class="bi bi-search"></i></button><a href="{{ route('requests.index') }}" class="btn btn-light"><i class="bi bi-x"></i></a></div>
     <div class="col-12 d-flex flex-wrap gap-3 small">
         <a href="{{ route('requests.index', ['open' => 1]) }}" class="{{ request('open') ? 'fw-bold' : '' }}">Open</a>

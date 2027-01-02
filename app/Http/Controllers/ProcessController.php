@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Department;
 use App\Models\Process;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -48,9 +49,10 @@ class ProcessController extends Controller
     protected function page(Request $request, Process $process)
     {
         $limit = $request->user()->departmentLimit();
+        [$from, $to] = app(PageTools::class)->period(today()->subYear()->addDay());
         return view('production.processes', [
             'process'     => $process->exists ? $process->load(['machines.department']) : $process,
-            'processes'   => Process::with('department')->withCount('machines')->when($limit !== null, fn ($q) => $q->where('department_id', $limit))->get()->sortBy([fn ($a, $b) => ($a->department?->name ?? 'zzz') <=> ($b->department?->name ?? 'zzz'), ['name', 'asc']]),
+            'processes'   => app(PageTools::class)->all(Process::with('department')->withCount(['machines', 'batches' => fn ($q) => $q->whereBetween('started_at', [$from . ' 00:00:00', $to . ' 23:59:59'])])->when($limit !== null, fn ($q) => $q->where('department_id', $limit))->get()->sortBy([fn ($a, $b) => ($a->department?->name ?? 'zzz') <=> ($b->department?->name ?? 'zzz'), ['name', 'asc']])->values(), 'processes', ['period' => [$from, $to]]),
             'departments' => Department::forLists()->when($limit !== null, fn ($q) => $q->where('id', $limit))->get(),
         ]);
     }
@@ -61,6 +63,7 @@ class ProcessController extends Controller
             'department_id'  => 'required|exists:pm_departments,id',
             'name'           => ['required', 'string', 'max:150', Rule::unique('pm_processes')->where('department_id', $request->department_id)->ignore($process?->id)],
             'standard_hours' => 'nullable|numeric|min:0.01|max:9999',
+            'standard_labour' => 'nullable|integer|min:0|max:500',
         ], ['name.unique' => 'This department already has a process with this name.']);
         $this->check($request, (int) $data['department_id']);
         return $data + ['is_active' => $request->boolean('is_active')];

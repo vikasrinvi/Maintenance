@@ -26,10 +26,10 @@
 @endif
 
 @include('tools._departments')
-<form class="search-line" method="GET">@if($department !== null)<input type="hidden" name="department_id" value="{{ $department }}">@endif<input type="search" name="q" value="{{ request('q') }}" class="form-control" placeholder="Search a tool" aria-label="Search a tool"><button class="btn btn-primary">Search</button></form>
+<form class="search-line" method="GET">@include('partials.keep-dates')@if($department !== null)<input type="hidden" name="department_id" value="{{ $department }}">@endif<input type="search" name="q" value="{{ request('q') }}" class="form-control" placeholder="Search a tool" aria-label="Search a tool"><button class="btn btn-primary">Search</button></form>
 <div class="card"><div class="card-header">In the store</div><div class="list-rows">@forelse($tools as $t)
     <div class="list-row"><div class="grow"><a href="{{ route('tools.show', $t) }}"><strong>{{ $t->label }}</strong></a> @include('partials.company-tag', ['of' => $t])
-        <div><span class="{{ $t->in_store ? '' : 'text-danger fw-semibold' }}">{{ $t->in_store ? $t->in_store . ' in store' : 'None in store' }}</span>@if($t->out_qty) · <span>{{ $t->out_qty }} with people</span>@endif @if($t->short) · <span class="text-danger">{{ $t->short }} missing</span>@endif</div>
+        <div><span class="{{ $t->in_store ? '' : 'text-danger fw-semibold' }}">{{ $t->in_store ? $t->in_store . ' in store' : 'None in store' }}</span>@if($t->out_qty) · <span>{{ $t->out_qty }} with people</span>@endif @if($t->short) · <span class="text-danger">{{ $t->short }} missing</span>@endif @if($t->given) · <span class="text-muted">given out: {{ $t->given + 0 }}</span>@endif @if($t->gone) · <span class="text-muted">{{ $t->gone + 0 }} lost or broken</span>@endif</div>
         <small class="text-muted"><span>{{ $t->department?->name ?? 'Common store' }}</span>@if($t->place) · <span data-no-translate>{{ $t->place }}</span>@endif</small></div>
         @if($t->mayManage(auth()->user()) && $t->in_store)<details class="act"><summary class="btn btn-primary">Give</summary>
             <form method="POST" action="{{ route('tools.give', $t) }}" class="act-form">@csrf

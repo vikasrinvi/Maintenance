@@ -38,6 +38,9 @@ use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\RegisterController;
 use App\Http\Controllers\ToolController;
 use App\Http\Controllers\MeetingController;
+use App\Http\Controllers\DepartmentPageController;
+use App\Http\Controllers\ExportController;
+use App\Http\Controllers\MaterialOrderController;
 use App\Http\Controllers\FactoryWorkController;
 use App\Http\Controllers\MachineNeedsController;
 use App\Http\Controllers\MachineSheetController;
@@ -276,6 +279,21 @@ Route::middleware('auth')->group(function () {
     Route::post('stock/adjust', [StockController::class, 'adjust'])->name('stock.adjust')->middleware('permission:pm.stock.adjust');
 
     // ------------------------------------------------------------------ Work of the factory (from the ERP)
+    Route::post('exports/choose', [ExportController::class, 'choose'])->name('exports.choose');
+    Route::middleware('permission:pm.settings.manage')->prefix('admin/exports')->name('admin.exports.')->group(function () {
+        Route::get('/', [ExportController::class, 'index'])->name('index');
+        Route::post('/', [ExportController::class, 'store'])->name('store');
+        Route::put('all', [ExportController::class, 'defaults'])->name('defaults');
+        Route::get('lists/{list}', [ExportController::class, 'listEdit'])->name('list')->where('list', '[a-z-]+');
+        Route::put('lists/{list}', [ExportController::class, 'listSave'])->name('list.save')->where('list', '[a-z-]+');
+        Route::get('{exportFormat}', [ExportController::class, 'edit'])->name('edit');
+        Route::put('{exportFormat}', [ExportController::class, 'update'])->name('update');
+        Route::delete('{exportFormat}', [ExportController::class, 'destroy'])->name('destroy');
+    });
+    Route::get('by-department', [DepartmentPageController::class, 'index'])->name('by-department')->middleware('permission:pm.assets.view');
+    Route::get('by-department/{department}', [DepartmentPageController::class, 'show'])->name('by-department.show')->middleware('permission:pm.assets.view');
+    Route::get('material-orders', [MaterialOrderController::class, 'index'])->name('material-orders.index')->middleware('permission:pm.purchase.view|pm.amc.view');
+    Route::get('material-orders/{materialOrder}', [MaterialOrderController::class, 'show'])->name('material-orders.show')->middleware('permission:pm.purchase.view|pm.amc.view');
     Route::get('factory-work', [FactoryWorkController::class, 'index'])->name('factory-work')->middleware('permission:pm.assets.view');
     Route::post('factory-work/important', [FactoryWorkController::class, 'important'])->name('factory-work.important')->middleware('permission:pm.assets.edit');
 

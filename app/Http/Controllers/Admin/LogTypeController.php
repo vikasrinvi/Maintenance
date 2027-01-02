@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Export\PageTools;
 use App\Http\Controllers\Controller;
 use App\Models\LogType;
 use Illuminate\Http\Request;
@@ -15,7 +16,7 @@ class LogTypeController extends Controller
 {
     public function index()
     {
-        return view('admin.masters.log-types.index', ['logTypes' => LogType::orderBy('name')->get()]);
+        return view('admin.masters.log-types.index', ['logTypes' => app(PageTools::class)->all(LogType::orderBy('name'), 'log-types')]);
     }
 
     public function create()

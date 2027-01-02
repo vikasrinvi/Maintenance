@@ -372,7 +372,7 @@ class CompanyAndProcessTest extends TestCase
         $this->assertEquals(5.5, app(MachineSheetService::class)->days($asset, now())->first()['stopped']);
         $this->as('manager')->get("/production/sheet?asset_id={$asset->id}")->assertOk()->assertSee('Belt broke')->assertSee('Test grinding');
         $this->as('manager')->get("/production/sheet?process_id={$process->id}")->assertOk()->assertSee('GRD-01');
-        $csv = $this->as('manager')->get("/production/sheet?asset_id={$asset->id}&export=csv")->streamedContent();
+        $csv = $this->as('manager')->get("/production/sheet?asset_id={$asset->id}&export=csv")->getContent();
         $this->assertStringContainsString('Power cut', $csv);
         $this->assertStringContainsString('DAY TOTAL', $csv);
         $this->as('manager')->get('/reports/machine-stops')->assertOk()->assertSee('Belt broke');

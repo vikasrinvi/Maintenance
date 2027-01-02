@@ -2,8 +2,8 @@
 
 namespace App\Services\Import;
 
+use App\Support\MiniZip;
 use RuntimeException;
-use ZipArchive;
 
 /**
  * Reads the first sheet of an .xlsx file, or a .csv file, into rows of text.
@@ -47,44 +47,37 @@ class SheetReader
 
     private static function xlsx(string $path): array
     {
-        $zip = new ZipArchive();
-        if ($zip->open($path) !== true) {
-            throw new RuntimeException('This is not a valid Excel (.xlsx) file.');
-        }
-        try {
-            $strings = [];
-            if ($zip->locateName('xl/sharedStrings.xml') !== false) {
-                foreach (self::xml($zip, 'xl/sharedStrings.xml')->si as $si) {
-                    $strings[] = self::text($si);
-                }
+        $zip = MiniZip::read($path);
+        $strings = [];
+        if (isset($zip['xl/sharedStrings.xml'])) {
+            foreach (self::xml($zip, 'xl/sharedStrings.xml')->si as $si) {
+                $strings[] = self::text($si);
             }
+        }
 
-            $rows = [];
-            foreach (self::xml($zip, self::firstSheet($zip))->sheetData->row as $row) {
-                $number = (int) $row['r'] ?: count($rows) + 1;
-                $cells = [];
-                $next = 0;
-                foreach ($row->c as $c) {
-                    $col = isset($c['r']) ? self::column((string) $c['r']) : $next;
-                    $cells[$col] = match ((string) $c['t']) {
-                        's'         => $strings[(int) $c->v] ?? '',
-                        'inlineStr' => self::text($c->is),
-                        'e'         => '',
-                        default     => (string) $c->v,
-                    };
-                    $next = $col + 1;
-                }
-                if ($cells) {
-                    $rows[$number] = array_replace(array_fill(0, max(array_keys($cells)) + 1, ''), $cells);
-                }
+        $rows = [];
+        foreach (self::xml($zip, self::firstSheet($zip))->sheetData->row as $row) {
+            $number = (int) $row['r'] ?: count($rows) + 1;
+            $cells = [];
+            $next = 0;
+            foreach ($row->c as $c) {
+                $col = isset($c['r']) ? self::column((string) $c['r']) : $next;
+                $cells[$col] = match ((string) $c['t']) {
+                    's'         => $strings[(int) $c->v] ?? '',
+                    'inlineStr' => self::text($c->is),
+                    'e'         => '',
+                    default     => (string) $c->v,
+                };
+                $next = $col + 1;
             }
-            return $rows;
-        } finally {
-            $zip->close();
+            if ($cells) {
+                $rows[$number] = array_replace(array_fill(0, max(array_keys($cells)) + 1, ''), $cells);
+            }
         }
+        return $rows;
     }
 
-    private static function firstSheet(ZipArchive $zip): string
+    private static function firstSheet(array $zip): string
     {
         $workbook = self::xml($zip, 'xl/workbook.xml');
         $id = (string) $workbook->sheets->sheet[0]->attributes('http://schemas.openxmlformats.org/officeDocument/2006/relationships')['id'];
@@ -97,13 +90,12 @@ class SheetReader
         throw new RuntimeException('No sheet found in the Excel file.');
     }
 
-    private static function xml(ZipArchive $zip, string $name): \SimpleXMLElement
+    private static function xml(array $zip, string $name): \SimpleXMLElement
     {
-        $stat = $zip->statName($name);
-        if (!$stat || $stat['size'] > self::MAX_XML) {
-            throw new RuntimeException($stat ? 'The Excel file is too large.' : 'This is not a valid Excel (.xlsx) file.');
+        if (!isset($zip[$name]) || strlen($zip[$name]) > self::MAX_XML) {
+            throw new RuntimeException(isset($zip[$name]) ? 'The Excel file is too large.' : 'This is not a valid Excel (.xlsx) file.');
         }
-        $xml = @simplexml_load_string((string) $zip->getFromName($name), \SimpleXMLElement::class, LIBXML_NONET | LIBXML_COMPACT);
+        $xml = @simplexml_load_string($zip[$name], \SimpleXMLElement::class, LIBXML_NONET | LIBXML_COMPACT);
         if ($xml === false) {
             throw new RuntimeException('The Excel file could not be read.');
         }

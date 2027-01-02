@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\Export\PageTools;
 use App\Http\Controllers\Controller;
 use App\Models\Permission;
 use App\Models\Role;
@@ -12,7 +13,7 @@ class RoleController extends Controller
 {
     public function index()
     {
-        return view('admin.roles.index', ['roles' => Role::withCount(['users', 'permissions'])->orderBy('name')->get()]);
+        return view('admin.roles.index', ['roles' => app(PageTools::class)->all(Role::withCount(['users', 'permissions'])->orderBy('name'), 'roles')]);
     }
 
     public function create()

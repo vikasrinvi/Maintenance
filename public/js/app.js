@@ -156,7 +156,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // On a phone every table row becomes a small card, with the column name beside each value
     document.querySelectorAll('.table-responsive > table:not(.no-stack):not(.heat)').forEach(function (table) {
-        var heads = Array.from(table.querySelectorAll('thead th')).map(function (th) { return th.textContent.trim(); });
+        var heads = Array.from(table.querySelectorAll('thead tr:last-child th')).map(function (th) { return th.textContent.trim(); });
         if (!heads.length) return;
         table.classList.add('stacked');
         table.querySelectorAll('tbody tr, tfoot tr').forEach(function (tr) { Array.from(tr.children).forEach(function (td, i) {
@@ -223,6 +223,7 @@ document.addEventListener('DOMContentLoaded', function () {
             list.replaceChildren.apply(list, m.processes.map(function (p) {
                 var label = document.createElement('label'), input = document.createElement('input'), text = document.createElement('span'), name = document.createElement('strong'), size = document.createElement('small');
                 input.type = 'radio'; input.name = 'process_id'; input.value = p.id; input.checked = m.processes.length === 1; input.required = true;
+                input.addEventListener('change', function () { var l = startBox.querySelector('[name=labour_count]'); if (l && p.labour) l.value = p.labour; }); if (input.checked && p.labour) startBox.querySelector('[name=labour_count]').value = p.labour;
                 name.textContent = p.name; size.textContent = p.capacity; text.append(name, size); label.append(input, text);
                 return label;
             }));
@@ -290,6 +291,10 @@ document.addEventListener('DOMContentLoaded', function () {
         box.addEventListener('change', show); show();
     });
 
+    // Move a line of a list up or down
+    document.querySelectorAll('[data-move]').forEach(function (b) {
+        b.addEventListener('click', function () { var r = b.closest('tr'), o = b.dataset.move === 'up' ? r.previousElementSibling : r.nextElementSibling; if (o) { b.dataset.move === 'up' ? o.before(r) : o.after(r); b.focus(); } });
+    });
     document.querySelectorAll('[data-show-more]').forEach(function (b) {
         b.addEventListener('click', function () { var f = b.closest('form'); f.querySelectorAll('[data-more]').forEach(function (r) { r.hidden = false; }); var s = f.querySelector('button[data-show-more]'); if (s) s.hidden = true; });
     });

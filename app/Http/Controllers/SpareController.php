@@ -5,18 +5,20 @@ namespace App\Http\Controllers;
 use App\Models\Category;
 use App\Models\Spare;
 use App\Models\Vendor;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 
 class SpareController extends Controller
 {
     public function index(Request $request)
     {
-        $spares = Spare::with(['category', 'preferredVendor'])
+        [$from, $to] = app(PageTools::class)->period(today()->subYear()->addDay());
+        $spares = app(PageTools::class)->list(Spare::with(['category', 'preferredVendor'])->withSum(['transactions as used' => fn ($q) => $q->where('type', 'issue')->whereBetween('transaction_date', [$from, $to])], 'quantity')
             ->when($request->q, fn ($q, $v) => $q->where(fn ($s) => $s->where('code', 'like', "%$v%")->orWhere('name', 'like', "%$v%")))
             ->when($request->category_id, fn ($q, $v) => $q->where('category_id', $v))
             ->when($request->low, fn ($q) => $q->whereColumn('current_stock', '<=', 'reorder_level'))
             ->when($request->filled('active'), fn ($q) => $q->where('is_active', $request->boolean('active')))
-            ->orderBy('name')->paginate(25)->withQueryString();
+            ->orderBy('name'), 'spares', 25, ['period' => [$from, $to]]);
 
         return view('spares.index', ['spares' => $spares, 'categories' => Category::ofType('spare')->get()]);
     }
@@ -40,7 +42,7 @@ class SpareController extends Controller
     public function show(Spare $spare)
     {
         $spare->load(['category', 'preferredVendor', 'bomItems.asset', 'purchaseItems.purchase']);
-        $transactions = $spare->transactions()->with(['user', 'workOrder'])->paginate(25);
+        $transactions = app(PageTools::class)->list($spare->transactions()->with(['spare', 'user', 'workOrder'])->getQuery(), 'stock-ledger', 25, ['title' => 'Stock book of ' . $spare->name]);
         return view('spares.show', ['spare' => $spare, 'transactions' => $transactions, 'vendors' => Vendor::where('is_active', true)->orderBy('name')->get()]);
     }
 

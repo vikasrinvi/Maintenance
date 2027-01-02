@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Export\PageTools;
 use App\Models\AmcContract;
 use App\Models\Asset;
 use App\Models\Department;
@@ -26,14 +27,13 @@ class MeetingController extends Controller
         $user = $request->user();
         $request->validate(['asset_id' => 'nullable|integer', 'department_id' => 'nullable|integer', 'from' => 'nullable|date', 'to' => 'nullable|date']);
         return view('meetings.index', [
-            'meetings' => Meeting::visibleTo($user)->with(['actions', 'assets', 'vendor', 'department'])->withCount('attachments')
+            'meetings' => app(PageTools::class)->list(Meeting::visibleTo($user)->with(['actions', 'assets', 'vendor', 'department'])->withCount('attachments')
                 ->when($request->kind, fn ($q, $v) => $q->where('kind', $v))
                 ->when($request->asset_id, fn ($q, $v) => $q->whereHas('assets', fn ($a) => $a->whereKey($v)))
                 ->when($request->department_id, fn ($q, $v) => $q->where('department_id', $v))
-                ->when($request->from, fn ($q, $v) => $q->whereDate('held_at', '>=', $v))->when($request->to, fn ($q, $v) => $q->whereDate('held_at', '<=', $v))
                 ->when($request->q, fn ($q, $v) => $q->where(fn ($s) => $s->where('title', 'like', "%$v%")->orWhere('meeting_no', 'like', "%$v%")->orWhere('people', 'like', "%$v%")->orWhere('decision', 'like', "%$v%")
                     ->orWhereHas('assets', fn ($a) => $a->where('name', 'like', "%$v%")->orWhere('asset_code', 'like', "%$v%"))->orWhereHas('vendor', fn ($a) => $a->where('name', 'like', "%$v%"))))
-                ->latest('held_at')->paginate(20)->withQueryString(),
+                ->latest('held_at'), 'meetings'),
             'machine' => $request->asset_id ? Asset::find($request->asset_id) : null,
             'next' => Meeting::visibleTo($user)->whereDate('next_on', '>=', today())->orderBy('next_on')->limit(5)->get(),
             'todo' => MeetingAction::with('meeting')->whereHas('meeting', fn ($q) => $q->visibleTo($user))->whereNull('done_at')->orderByRaw('due_date IS NULL')->orderBy('due_date')->limit(20)->get(),

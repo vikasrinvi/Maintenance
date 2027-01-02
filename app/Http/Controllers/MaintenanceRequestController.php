@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Export\PageTools;
 use App\Http\Requests\AssessmentRequest;
 use App\Http\Requests\InspectionRequest;
 use App\Http\Requests\MaintenanceRequestFormRequest;
@@ -43,14 +44,12 @@ class MaintenanceRequestController extends Controller
             ->when($request->request_type, fn ($q, $v) => $q->where('request_type', $v))
             ->when($request->department_id, fn ($q, $v) => $q->where('department_id', $v))
             ->when($request->asset_id, fn ($q, $v) => $q->where('asset_id', $v))
-            ->when($request->from, fn ($q, $v) => $q->whereDate('request_date', '>=', $v))
-            ->when($request->to, fn ($q, $v) => $q->whereDate('request_date', '<=', $v))
             ->when($request->mine, fn ($q) => $q->where('requested_by', $user->id));
 
         // Employees see their own requests, department heads their department, the maintenance team everything
         $query->visibleTo($user);
 
-        $requests = $query->orderByRaw("status IN ('closed','cancelled','rejected')")->orderByRaw("FIELD(priority,'critical','high','medium','low')")->latest('request_date')->paginate(20)->withQueryString();
+        $requests = app(PageTools::class)->list($query->orderByRaw("status IN ('closed','cancelled','rejected')")->orderByRaw("FIELD(priority,'critical','high','medium','low')")->latest('request_date'), 'requests', 20);
 
         return view('requests.index', [
             'requests'    => $requests,

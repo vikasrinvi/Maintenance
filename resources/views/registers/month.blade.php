@@ -2,7 +2,7 @@
 @section('title', $register->name)
 @section('page-title', $register->name)
 @section('back', route('registers.show', $register)) @section('back-title', 'Today')
-@section('page-actions')<button type="button" class="btn btn-light border" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>@can('pm.reports.view') <a href="{{ route('reports.show', ['report' => 'daily-register', 'from' => $start->toDateString(), 'to' => $start->copy()->endOfMonth()->toDateString()]) }}" class="btn btn-light border">Excel</a>@endcan @endsection
+@section('page-actions')<button type="button" class="btn btn-light border" onclick="window.print()"><i class="bi bi-printer"></i> Print</button> @endsection
 @section('content')
 <div class="day-bar"><a href="{{ route('registers.month', [$register, 'month' => $start->copy()->subMonth()->format('Y-m')]) }}" class="btn btn-light border" aria-label="Month before"><i class="bi bi-chevron-left"></i></a><strong>{{ $start->format('F Y') }}</strong>@if($start->copy()->addMonth()->lte(now()))<a href="{{ route('registers.month', [$register, 'month' => $start->copy()->addMonth()->format('Y-m')]) }}" class="btn btn-light border" aria-label="Next month"><i class="bi bi-chevron-right"></i></a>@endif</div>
 <div class="card"><div class="table-responsive"><table class="month no-stack"><thead><tr><th>{{ $register->point_name }}</th>@for($d = 1; $d <= $start->daysInMonth; $d++)<th>{{ $d }}</th>@endfor<th>Problems</th></tr></thead>

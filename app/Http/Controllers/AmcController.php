@@ -11,6 +11,7 @@ use App\Services\AttachmentService;
 use App\Services\DocumentNumberService;
 use App\Services\PurchaseService;
 use App\Services\EntityContext;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -19,12 +20,12 @@ class AmcController extends Controller
     public function index(Request $request)
     {
         $days = (int) setting('pm.amc_expiry_alert_days', 30);
-        $contracts = AmcContract::with(['vendor', 'assets'])
+        $contracts = app(PageTools::class)->list(AmcContract::with(['vendor', 'assets'])
             ->when($request->status, fn ($q, $v) => $q->where('status', $v))
             ->when($request->vendor_id, fn ($q, $v) => $q->where('vendor_id', $v))
             ->when($request->expiring, fn ($q) => $q->where('status', 'active')->whereBetween('end_date', [today(), today()->addDays($days)]))
             ->when($request->q, fn ($q, $v) => $q->where(fn ($s) => $s->where('amc_no', 'like', "%$v%")->orWhere('name', 'like', "%$v%")))
-            ->orderBy('end_date')->paginate(20)->withQueryString();
+            ->orderBy('end_date'), 'amc', 20);
 
         return view('amc.index', ['contracts' => $contracts, 'vendors' => Vendor::orderBy('name')->get(), 'days' => $days]);
     }

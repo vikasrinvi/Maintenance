@@ -9,6 +9,7 @@ use App\Models\LogType;
 use App\Models\User;
 use App\Services\AttachmentService;
 use App\Services\PlantLogService;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 
 class DailyLogController extends Controller
@@ -19,14 +20,12 @@ class DailyLogController extends Controller
 
     public function index(Request $request)
     {
-        $logs = DailyLog::with(['logType', 'asset', 'operator', 'department'])
+        $logs = app(PageTools::class)->list(DailyLog::with(['logType', 'asset', 'operator', 'department'])
             ->when($request->log_type_id, fn ($q, $v) => $q->where('log_type_id', $v))
             ->when($request->department_id, fn ($q, $v) => $q->where('department_id', $v))
             ->when($request->asset_id, fn ($q, $v) => $q->where('asset_id', $v))
             ->when($request->abnormal, fn ($q) => $q->where('is_abnormal', true))
-            ->when($request->from, fn ($q, $v) => $q->whereDate('log_date', '>=', $v))
-            ->when($request->to, fn ($q, $v) => $q->whereDate('log_date', '<=', $v))
-            ->latest('log_date')->latest('id')->paginate(25)->withQueryString();
+            ->latest('log_date')->latest('id'), 'daily-logs', 25);
 
         return view('daily-logs.index', ['logs' => $logs] + $this->formData());
     }

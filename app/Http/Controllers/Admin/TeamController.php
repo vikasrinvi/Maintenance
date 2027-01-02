@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Team;
 use App\Models\User;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 
 class TeamController extends Controller
@@ -49,7 +50,7 @@ class TeamController extends Controller
 
     protected function page(Team $team)
     {
-        return view('admin.masters.teams', ['teams' => Team::with(['lead', 'members'])->orderBy('name')->get(), 'team' => $team, 'users' => User::where('is_active', true)->orderBy('name')->get()]);
+        return view('admin.masters.teams', ['teams' => app(PageTools::class)->all(Team::with(['lead', 'members'])->orderBy('name'), 'teams'), 'team' => $team, 'users' => User::where('is_active', true)->orderBy('name')->get()]);
     }
 
     protected function validated(Request $request, ?Team $team = null): array

@@ -9,6 +9,7 @@ use App\Models\Entity;
 use App\Models\Role;
 use App\Models\Team;
 use App\Models\User;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -16,10 +17,10 @@ class UserController extends Controller
 {
     public function index(Request $request)
     {
-        $users = User::with(['roles', 'department'])
+        $users = app(PageTools::class)->list(User::with(['roles', 'department'])
             ->when($request->q, fn ($q, $v) => $q->where(fn ($s) => $s->where('name', 'like', "%$v%")->orWhere('email', 'like', "%$v%")->orWhere('employee_code', 'like', "%$v%")))
             ->when($request->role_id, fn ($q, $v) => $q->whereHas('roles', fn ($r) => $r->where('pm_roles.id', $v)))
-            ->orderBy('name')->paginate(25)->withQueryString();
+            ->orderBy('name'), 'users', 25);
 
         return view('admin.users.index', ['users' => $users, 'roles' => Role::orderBy('name')->get()]);
     }

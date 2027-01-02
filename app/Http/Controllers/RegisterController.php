@@ -7,6 +7,7 @@ use App\Models\RegisterEntry;
 use App\Models\RegisterPoint;
 use App\Services\EntityContext;
 use Carbon\Carbon;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -104,6 +105,10 @@ class RegisterController extends Controller
         $points = $register->points()->where('is_active', true)->with('entity')->get();
         $entries = RegisterEntry::whereIn('point_id', $points->modelKeys())->whereBetween('entry_date', [$start->toDateString(), $start->copy()->endOfMonth()->toDateString()])->get();
         $worst = $entries->keyBy(fn ($e) => $e->point_id . '|' . $e->entry_date->day)->map->status;
+        $sign = ['ok' => '✓', 'off' => '–', 'problem' => '✕'];
+        $days = range(1, $start->daysInMonth);
+        app(PageTools::class)->table('register-month', $register->name . ' ' . $start->format('F Y'), ['name' => $register->point_name, 'place' => 'Place'] + array_combine(array_map(fn ($d) => "d$d", $days), $days) + ['problems' => 'Problems'],
+            $points->map(fn ($p) => ['name' => $p->name, 'place' => $p->place, 'problems' => $entries->where('point_id', $p->id)->where('status', 'problem')->count() ?: ''] + array_combine(array_map(fn ($d) => "d$d", $days), array_map(fn ($d) => $sign[$worst->get($p->id . '|' . $d)] ?? '', $days)))->all());
         return view('registers.month', ['register' => $register, 'start' => $start, 'points' => $points, 'worst' => $worst, 'problems' => $entries->where('status', 'problem')->groupBy('point_id')->map->count()]);
     }
 

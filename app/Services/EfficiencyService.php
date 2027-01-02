@@ -25,7 +25,7 @@ class EfficiencyService
     protected ?array $remembered = null;
 
     /** Only what the reports need, to keep long periods small in memory. */
-    protected const COLUMNS = ['id', 'asset_id', 'process_id', 'job_no', 'batch_no', 'item_name', 'log_date', 'started_at', 'stopped_at', 'is_running', 'stop_reason', 'hours_run', 'clock_hours', 'output_quantity', 'entered_quantity', 'entered_unit', 'rated_capacity', 'capacity_hours', 'capacity_basis', 'unit', 'operator_id', 'remarks'];
+    protected const COLUMNS = ['id', 'asset_id', 'process_id', 'job_no', 'batch_no', 'item_name', 'log_date', 'started_at', 'stopped_at', 'is_running', 'stop_reason', 'hours_run', 'labour_count', 'clock_hours', 'output_quantity', 'entered_quantity', 'entered_unit', 'rated_capacity', 'capacity_hours', 'capacity_basis', 'unit', 'operator_id', 'remarks'];
 
     /** date|group => period */
     protected array $periods = [];

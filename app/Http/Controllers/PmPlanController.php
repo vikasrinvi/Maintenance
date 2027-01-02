@@ -9,6 +9,7 @@ use App\Models\PmPlan;
 use App\Models\Team;
 use App\Models\User;
 use App\Services\PreventiveMaintenanceService;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -20,15 +21,14 @@ class PmPlanController extends Controller
 
     public function index(Request $request)
     {
-        $plans = PmPlan::with(['asset', 'component', 'technician', 'team', 'openSchedule'])
+        $plans = app(PageTools::class)->list(PmPlan::with(['asset', 'component', 'technician', 'team', 'openSchedule'])
             ->when($request->q, fn ($q, $v) => $q->where(fn ($s) => $s->where('name', 'like', "%$v%")->orWhere('plan_no', 'like', "%$v%")))
             ->when($request->asset_id, fn ($q, $v) => $q->where('asset_id', $v))
             ->when($request->trigger_type, fn ($q, $v) => $q->where('trigger_type', $v))
             ->when($request->due === 'overdue', fn ($q) => $q->where('is_active', true)->whereDate('next_due_date', '<', today()))
             ->when($request->due === 'upcoming', fn ($q) => $q->where('is_active', true)->whereBetween('next_due_date', [today(), today()->addDays(7)]))
             ->when($request->filled('active'), fn ($q) => $q->where('is_active', $request->boolean('active')))
-            ->orderBy('next_due_date')
-            ->paginate(20)->withQueryString();
+            ->orderBy('next_due_date'), 'pm-plans', 20);
 
         return view('pm.plans.index', ['plans' => $plans, 'assets' => Asset::orderBy('asset_code')->get(['id', 'asset_code', 'name'])]);
     }

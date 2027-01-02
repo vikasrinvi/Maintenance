@@ -3,9 +3,7 @@
 @section('page-title', 'Completed PM Logs')
 @section('breadcrumb')<li class="breadcrumb-item"><a href="{{ route('pm.schedules.index') }}">Service due</a></li><li class="breadcrumb-item active">Logs</li>@endsection
 @section('content')
-<form class="filter-bar row g-2" method="GET">
-    <div class="col-md-2"><input type="date" name="from" value="{{ request('from') }}" class="form-control"></div>
-    <div class="col-md-2"><input type="date" name="to" value="{{ request('to') }}" class="form-control"></div>
+<form class="filter-bar row g-2" method="GET">@include('partials.keep-dates')
     <div class="col-md-2"><button class="btn btn-primary"><i class="bi bi-search"></i></button></div>
 </form>
 <div class="card"><div class="table-responsive"><table class="table table-hover mb-0">

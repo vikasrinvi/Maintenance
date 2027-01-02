@@ -111,9 +111,9 @@ class ToolService
     }
 
     /** Why tools go missing, most common first: [reason => pieces]. */
-    public function reasons(?Carbon $from = null, ?int $departmentId = null): Collection
+    public function reasons(?Carbon $from = null, ?int $departmentId = null, ?string $to = null): Collection
     {
-        return ToolMove::where('type', 'gone')->whereIn('tool_id', $this->tools($departmentId)->select('id'))->when($from, fn ($q) => $q->where('created_at', '>=', $from))
+        return ToolMove::where('type', 'gone')->whereIn('tool_id', $this->tools($departmentId)->select('id'))->when($from, fn ($q) => $q->where('created_at', '>=', $from))->when($to, fn ($q) => $q->where('created_at', '<=', $to . ' 23:59:59'))
             ->selectRaw('reason, SUM(quantity) as n')->groupBy('reason')->orderByDesc('n')->pluck('n', 'reason')
             ->mapWithKeys(fn ($n, $k) => [ToolMove::REASONS[$k] ?? 'Other reason' => (int) $n]);
     }

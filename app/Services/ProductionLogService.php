@@ -26,6 +26,7 @@ class ProductionLogService
             'batch_no'    => 'nullable|string|max:30',
             'item_name'   => 'nullable|string|max:150',
             'operator_id' => 'nullable|exists:users,id',
+            'labour_count' => 'nullable|integer|min:0|max:500',
             'remarks'     => 'nullable|string|max:255',
         ];
     }
@@ -98,6 +99,7 @@ class ProductionLogService
                 'hours_run'       => $typed ?? $clock,
                 'clock_hours'     => $typed !== null ? $clock : null,
                 'stop_reason'     => $reason,
+                'labour_count'    => $data['labour_count'] ?? $log->labour_count,
                 'remarks'         => $data['remarks'] ?? $log->remarks,
                 'is_running'      => false,
             ]);
@@ -147,7 +149,7 @@ class ProductionLogService
             return $running->fresh();
         }
         $last = CapacityLog::where('asset_id', $stop->asset_id)->where('stopped_at', '<=', $stop->started_at)->latest('stopped_at')->first();
-        $job = $last ? $last->only(['process_id', 'job_no', 'batch_no', 'item_name', 'operator_id']) : ['process_id' => $stop->process_id];
+        $job = $last ? $last->only(['process_id', 'job_no', 'batch_no', 'item_name', 'operator_id', 'labour_count']) : ['process_id' => $stop->process_id];
         return $this->start($stop->asset, $job + ['started_at' => $at]);
     }
 
@@ -251,7 +253,7 @@ class ProductionLogService
 
     protected function job(array $data): array
     {
-        $keys = ['process_id', 'job_no', 'batch_no', 'item_name', 'operator_id', 'remarks'];
+        $keys = ['process_id', 'job_no', 'batch_no', 'item_name', 'operator_id', 'labour_count', 'remarks'];
         return array_combine($keys, array_map(fn ($k) => $data[$k] ?? null, $keys));
     }
 

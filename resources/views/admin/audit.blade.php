@@ -3,12 +3,10 @@
 @section('page-title', 'Audit Trail & Activity History')
 @section('breadcrumb')<li class="breadcrumb-item active">Audit</li>@endsection
 @section('content')
-<form class="filter-bar row g-2" method="GET">
+<form class="filter-bar row g-2" method="GET">@include('partials.keep-dates')
     <div class="col-md-2"><select name="user_id" class="form-select" data-autosubmit><option value="">All users</option>@foreach($users as $u)<option value="{{ $u->id }}" @selected(request('user_id') == $u->id)>{{ $u->name }}</option>@endforeach</select></div>
     <div class="col-md-2"><select name="model_type" class="form-select" data-autosubmit><option value="">All records</option>@foreach($types as $t)<option value="{{ $t }}" @selected(request('model_type') == $t)>{{ $t }}</option>@endforeach</select></div>
     <div class="col-md-2"><select name="action" class="form-select" data-autosubmit><option value="">All actions</option>@foreach($actions as $a)<option value="{{ $a }}" @selected(request('action') == $a)>{{ status_label($a) }}</option>@endforeach</select></div>
-    <div class="col-md-2"><input type="date" name="from" value="{{ request('from') }}" class="form-control"></div>
-    <div class="col-md-2"><input type="date" name="to" value="{{ request('to') }}" class="form-control"></div>
     <div class="col-md-2 d-flex gap-1"><button class="btn btn-primary"><i class="bi bi-search"></i></button><a href="{{ route('admin.audit.index') }}" class="btn btn-light"><i class="bi bi-x"></i></a></div>
 </form>
 <div class="card"><div class="table-responsive"><table class="table table-hover mb-0">

@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', 'What to buy and keep')
 @section('page-title', 'What to buy and keep')
-@section('page-actions')<a href="{{ route('stock-advice', ['export' => 'csv']) }}" class="btn btn-light border"><i class="bi bi-file-earmark-spreadsheet"></i> Excel</a>@can('pm.purchase.ask')@if($buy->isNotEmpty() || $tools->isNotEmpty()) <a href="{{ route('purchases.create', ['from' => 'advice']) }}" class="btn btn-success"><i class="bi bi-cart-plus"></i> Ask to buy all</a>@endif @endcan @endsection
+@section('page-actions')@can('pm.purchase.ask')@if($buy->isNotEmpty() || $tools->isNotEmpty()) <a href="{{ route('purchases.create', ['from' => 'advice']) }}" class="btn btn-success"><i class="bi bi-cart-plus"></i> Ask to buy all</a>@endif @endcan @endsection
 @section('content')
 @php $now = $rows->where('level', 'now')->count(); $wait = $delays->firstWhere('key', 'part'); $canSee = auth()->user()->hasPermission('pm.stock.view'); $level = ['now' => ['Buy now', 'danger'], 'soon' => ['Buy soon', 'warning'], 'coming' => ['Ordered', 'info'], 'ok' => ['Enough', 'success']]; @endphp
 <div class="kpis four">

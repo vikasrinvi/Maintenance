@@ -181,7 +181,7 @@ class WorkOrder extends Model
 
     public function labourCost(): float
     {
-        return round($this->labour->sum(fn ($l) => $l->hours * $l->rate), 2);
+        return round($this->labour->sum(fn ($l) => $l->hours * $l->people * $l->rate), 2);
     }
 
     /** Permit is required and at least one permit is not yet closed/cancelled. */

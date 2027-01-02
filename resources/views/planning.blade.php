@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', 'Future planning')
 @section('page-title', 'Future planning')
-@section('page-actions')<a href="{{ route('planning', ['days' => $days, 'export' => 'csv']) }}" class="btn btn-success"><i class="bi bi-file-earmark-spreadsheet"></i> Excel</a> <button type="button" class="btn btn-light border" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>@endsection
+@section('page-actions')<button type="button" class="btn btn-light border" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>@endsection
 @section('content')
 @php $kinds = \App\Services\PlanningService::KINDS; $late = $items->where('late', true); $cost = collect($costs)->sum(fn ($c) => $c['planned'] + $c['repairs']); @endphp
 <div class="chips no-print">@foreach(\App\Http\Controllers\PlanningController::DAYS as $k => $v)<a href="{{ route('planning', ['days' => $k]) }}" class="{{ $days === $k ? 'on' : '' }}">{{ $v }}</a>@endforeach</div>

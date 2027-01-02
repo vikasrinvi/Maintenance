@@ -67,6 +67,7 @@ class ImportService
             'hours_run'       => ['Hours Run', ''],
             'output_quantity' => ['Output*', '190'],
             'operator_code'   => ['Operator Code', 'EMP-002'],
+            'labour_count'    => ['Labour', '4'],
             'remarks'         => ['Remarks', ''],
         ]],
     ];
@@ -212,6 +213,7 @@ class ImportService
             'hours_run'       => $r['hours_run'],
             'output_quantity' => $r['output_quantity'],
             'operator_id'     => $this->find('Operator', $r['operator_code'], fn ($v) => User::where('employee_code', $v)->value('id')),
+            'labour_count'    => $r['labour_count'],
             'remarks'         => $r['remarks'],
         ];
         app(ProductionLogService::class)->save(Asset::findOrFail($assetId), $this->check($data, ProductionLogService::rules()));

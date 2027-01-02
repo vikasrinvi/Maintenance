@@ -10,7 +10,7 @@
 @endsection
 
 @section('content')
-<form class="filter-bar row g-2 align-items-end" method="GET">
+<form class="filter-bar row g-2 align-items-end" method="GET">@include('partials.keep-dates')
     <div class="col-md-3"><input name="q" value="{{ request('q') }}" class="form-control" placeholder="Plan name / number"></div>
     <div class="col-md-3"><select name="asset_id" class="form-select" data-autosubmit><option value="">All machines</option>@foreach($assets as $a)<option value="{{ $a->id }}" @selected(request('asset_id') == $a->id)>{{ $a->asset_code }} - {{ $a->name }}</option>@endforeach</select></div>
     <div class="col-md-2"><select name="trigger_type" class="form-select" data-autosubmit><option value="">All triggers</option>@foreach(\App\Models\PmPlan::TRIGGERS as $k => $v)<option value="{{ $k }}" @selected(request('trigger_type') == $k)>{{ $v }}</option>@endforeach</select></div>

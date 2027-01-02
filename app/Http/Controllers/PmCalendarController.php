@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\PmPlan;
 use App\Models\PmSchedule;
 use Carbon\Carbon;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 
 /** Month view of preventive maintenance: done, open, due, and the expected repeats. */
@@ -40,6 +41,11 @@ class PmCalendarController extends Controller
                 $date->addDays($step);
             }
         }
+
+        ksort($events);
+        $name = ['done' => 'Done', 'overdue' => 'Late', 'open' => 'Open', 'due' => 'Due', 'expected' => 'Expected'];
+        app(PageTools::class)->table('pm-calendar', 'Service calendar ' . $month->format('F Y'), ['date' => 'Date', 'machine' => 'Machine', 'code' => 'Code', 'service' => 'Service', 'state' => 'Status'],
+            collect($events)->flatMap(fn ($list, $date) => array_map(fn ($e) => ['date' => show_date($date), 'machine' => $e['plan']->asset?->name, 'code' => $e['plan']->asset?->asset_code, 'service' => $e['plan']->name, 'state' => $name[$e['state']]], $date >= $month->toDateString() && $date <= $month->copy()->endOfMonth()->toDateString() ? $list : []))->all());
 
         return view('pm.calendar', compact('month', 'from', 'to', 'events'));
     }

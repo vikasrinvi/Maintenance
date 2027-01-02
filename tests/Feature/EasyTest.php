@@ -150,7 +150,7 @@ class EasyTest extends TestCase
         $save([$one => ['off' => '1', 'ok' => '1']], today()->toDateString());
         $this->assertSame('off', RegisterEntry::where('point_id', $one)->sole()->status);
         $this->as('operator')->get('/registers/report')->assertOk()->assertSee('Camera 2')->assertSee('No picture');
-        $this->assertStringContainsString('No picture', $this->as('operator')->get('/registers/report?export=csv')->streamedContent());
+        $this->assertStringContainsString('No picture', $this->as('operator')->get('/registers/report?export=csv')->getContent());
         $this->as('operator')->get('/registers/report?export=pdf')->assertOk()->assertHeader('content-type', 'application/pdf');
         $this->as('operator')->put('/registers/cctv/lines', ['p' => [$one => ['name' => 'Gate camera', 'place' => 'Gate']]])->assertSessionHasNoErrors();
         $this->as('operator')->get('/registers/cctv')->assertSee('Gate camera');

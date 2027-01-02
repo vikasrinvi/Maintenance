@@ -4,15 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Models\Notification;
 use App\Services\NotificationService;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 
 class NotificationController extends Controller
 {
     public function index(Request $request)
     {
-        $notifications = Notification::where('user_id', $request->user()->id)
-            ->latest()
-            ->paginate(25);
+        $notifications = app(PageTools::class)->list(Notification::where('user_id', $request->user()->id)
+            ->latest(), 'notifications', 25);
 
         return view('notifications.index', compact('notifications'));
     }

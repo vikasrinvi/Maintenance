@@ -16,6 +16,12 @@ class WorkOrderLabour extends Model
         return $this->belongsTo(WorkOrder::class);
     }
 
+    /** Who worked: a person with a login, or helpers by name */
+    public function getWhoAttribute(): string
+    {
+        return $this->name ?: ($this->user?->name ?? '-');
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

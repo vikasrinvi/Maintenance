@@ -100,7 +100,54 @@ class ErpProductionSync
             $n = $this->plannedHours($erp, $processes);
             $counts['Planned times'] = [$n, $n];
         }
+        if ($has('equipment_masters') && Schema::connection('erp')->hasColumn('equipment_masters', 'IS_CLEAN')) {
+            foreach ($erp->table('equipment_masters')->pluck('IS_CLEAN', 'id')->map(fn ($v) => (int) $v)->groupBy(fn ($v) => $v, true) as $clean => $ids) {
+                DB::table('pm_assets')->whereIn('erp_id', $ids->keys())->update(['erp_clean' => $clean]);
+            }
+        }
+        if ($has('plant_mast')) {
+            foreach ($erp->table('plant_mast')->where('status', 1)->get(['PLANT_CODE', 'PLANT_NAME', 'CITY'])->unique('PLANT_CODE') as $p) {
+                \App\Models\Plant::updateOrCreate(['code' => trim($p->PLANT_CODE)], ['name' => $this->text($p->PLANT_NAME), 'location' => $this->text($p->CITY) ?: null]);
+            }
+        }
+        if ($has('purchase_order_head')) {
+            $counts += $this->orders($erp, $has, $entities);
+        }
         return $counts;
+    }
+
+    /** Purchase orders for material: who delivers, and for how much. The suppliers join the supplier list. */
+    protected function orders($erp, callable $has, $entities): array
+    {
+        $vendors = DB::table('pm_vendors')->count();
+        $orders = DB::table('pm_material_orders')->count();
+        $heads = $erp->table('purchase_order_head')->where('status', 1)->whereNotNull('VRDATE')->orderBy('id')->get(['id', 'ENTITY_CODE', 'DIV_CODE', 'TCODE', 'VRNO', 'VRDATE', 'DELIVERY_DATE', 'PARTY_CODE', 'PARTY_NAME', 'TOTAL_VALUE']);
+        $parties = $heads->filter(fn ($r) => trim((string) $r->PARTY_CODE) !== '')->keyBy(fn ($r) => strtoupper(trim($r->PARTY_CODE))); // the newest name
+        DB::table('pm_vendors')->upsert($parties->map(fn ($r, $code) => ['code' => mb_substr($code, 0, 30), 'erp_code' => mb_substr($code, 0, 30), 'name' => mb_substr($this->text($r->PARTY_NAME) ?: $code, 0, 150), 'services' => 'Material for production', 'is_active' => 1, 'created_at' => now(), 'updated_at' => now()])->values()->all(), ['erp_code'], ['name', 'updated_at']);
+        $ids = DB::table('pm_vendors')->whereNotNull('erp_code')->pluck('id', 'erp_code');
+        foreach ($heads->chunk(self::SIZE) as $rows) {
+            DB::table('pm_material_orders')->upsert($rows->map(fn ($r) => ['erp_id' => $r->id, 'entity_id' => $entities[trim((string) $r->ENTITY_CODE)] ?? null, 'vendor_id' => $ids[strtoupper(trim((string) $r->PARTY_CODE))] ?? null, 'order_no' => mb_substr(trim($r->VRNO), 0, 30), 'order_date' => $r->VRDATE, 'delivery_date' => (string) $r->DELIVERY_DATE > '2000' ? $r->DELIVERY_DATE : null, 'amount' => (float) $r->TOTAL_VALUE])->values()->all(), ['erp_id'], ['entity_id', 'vendor_id', 'order_no', 'order_date', 'delivery_date', 'amount']);
+        }
+        if ($has('purchase_order_body')) {
+            $key = fn ($r) => trim((string) $r->ENTITY_CODE) . '|' . trim((string) $r->DIV_CODE) . '|' . trim((string) $r->TCODE) . '|' . trim((string) $r->VRNO);
+            $numbers = DB::table('pm_material_orders')->pluck('id', 'erp_id');
+            $byNumber = $heads->mapWithKeys(fn ($r) => [$key($r) => $numbers[$r->id] ?? null]);
+            $units = $has('um_mast') ? $erp->table('um_mast')->pluck('UM_NAME', 'UM_CODE')->mapWithKeys(fn ($n, $c) => [strtoupper(trim($c)) => mb_strtolower($this->text($n))]) : collect();
+            $products = Product::pluck('name', 'code')->mapWithKeys(fn ($n, $c) => [strtoupper($c) => $n]);
+            $erp->table('purchase_order_body')->where('status', 1)->orderBy('id')->chunk(self::SIZE, function ($rows) use ($key, $byNumber, $units, $products) {
+                $out = [];
+                foreach ($rows as $r) {
+                    $code = strtoupper(trim((string) $r->ITEM_CODE));
+                    if ($order = $byNumber[$key($r)] ?? null) {
+                        $unit = strtoupper(trim((string) $r->UM));
+                        $out[] = ['erp_id' => $r->id, 'material_order_id' => $order, 'item_code' => mb_substr($code, 0, 30), 'item_name' => isset($products[$code]) || isset($products[substr($code, 1)]) ? mb_substr($products[$code] ?? $products[substr($code, 1)], 0, 200) : null,
+                            'unit' => mb_substr($units[$unit] ?? mb_strtolower($unit), 0, 30), 'quantity' => (float) $r->QTY, 'rate' => (float) $r->RATE, 'amount' => (float) $r->VALUE];
+                    }
+                }
+                DB::table('pm_material_order_lines')->upsert($out, ['erp_id'], ['material_order_id', 'item_code', 'item_name', 'unit', 'quantity', 'rate', 'amount']);
+            });
+        }
+        return ['Suppliers' => [DB::table('pm_vendors')->count() - $vendors, $ids->count()], 'Material orders' => [DB::table('pm_material_orders')->count() - $orders, $heads->count()]];
     }
 
     /**

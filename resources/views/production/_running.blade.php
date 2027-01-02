@@ -10,7 +10,7 @@
     @endphp
     <div class="run-card {{ $paused ? 'paused' : '' }} {{ $standard && $minutes > $standard ? 'over' : '' }}">
         <div class="run-head"><div class="grow"><strong data-no-translate>{{ $run->asset->name }}</strong><small data-no-translate>{{ collect([$run->asset->asset_code, $run->asset->department?->name])->filter()->join(' · ') }}</small></div><span class="run-state"><i class="bi bi-{{ $paused ? 'pause-fill' : 'play-fill' }}"></i> <span>{{ $paused ? 'Stopped' : 'Running' }}</span></span></div>
-        <div class="run-job"><span data-no-translate>{{ collect([$run->process?->name, $run->item_name, $run->batch_no])->filter()->join(' · ') }}</span></div>
+        <div class="run-job"><span data-no-translate>{{ collect([$run->process?->name, $run->item_name, $run->batch_no])->filter()->join(' · ') }}</span>@if($run->labour_count) · <span>{{ $run->labour_count }} labour</span>@endif</div>
         <div class="run-time" @if(!$paused) data-since="{{ now()->subMinutes($minutes)->toIso8601String() }}" @endif>{{ $human($minutes) }}</div>
         @if($standard)
         <div class="meter"><span class="{{ $minutes > $standard ? 'late' : '' }}" style="width:{{ min(100, round($minutes / $standard * 100)) }}%"></span></div>

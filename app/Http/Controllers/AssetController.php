@@ -18,20 +18,27 @@ use App\Services\FactoryWorkService;
 use App\Services\MachineStoryService;
 use App\Services\ProductionLogService;
 use App\Support\Units;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 
 class AssetController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, FactoryWorkService $work)
     {
-        $assets = Asset::with(['category', 'department', 'parent'])
+        [$from, $to] = app(PageTools::class)->period(today()->subYear()->addDay());
+        $entries = $work->period($from, $to)->entries();
+        $assets = app(PageTools::class)->list(Asset::with(['category', 'department', 'parent'])
+            ->withSum(['capacityLogs as period_hours' => fn ($q) => $q->whereBetween('log_date', [$from, $to])], 'hours_run')
+            ->withCount(['requests as breakdowns' => fn ($q) => $q->where('request_type', 'breakdown')->whereNotIn('status', ['rejected', 'cancelled', 'draft'])->whereBetween('request_date', [$from . ' 00:00:00', $to . ' 23:59:59'])])
+            ->when($request->clean !== null && $request->clean !== '', fn ($q) => $q->where('erp_clean', $request->boolean('clean')))
             ->when($request->q, fn ($q, $v) => $q->where(fn ($s) => $s->where('asset_code', 'like', "%$v%")->orWhere('name', 'like', "%$v%")->orWhere('serial_number', 'like', "%$v%")))
             ->when($request->status, fn ($q, $v) => $q->where('status', $v))
             ->when($request->criticality, fn ($q, $v) => $q->where('criticality', $v))
             ->when($request->department_id, fn ($q, $v) => $q->where('department_id', $v))
             ->when($request->category_id, fn ($q, $v) => $q->where('category_id', $v))
-            ->orderBy('asset_code')
-            ->paginate(20)->withQueryString();
+            ->orderBy('asset_code'), 'assets', 20, ['period' => [$from, $to], 'after' => function ($machines) use ($entries) {
+                $machines->each(fn ($a) => $a->setAttribute('entries', $a->erp_id ? (int) ($entries[$a->id] ?? 0) : null));
+            }]);
 
         return view('assets.index', [
             'assets'      => $assets,

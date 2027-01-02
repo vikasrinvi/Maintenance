@@ -8,8 +8,8 @@ use App\Models\MachineStop;
 use App\Models\Process;
 use App\Services\MachineSheetService;
 use App\Services\ProductionLogService;
-use App\Services\ReportExportService;
 use Carbon\Carbon;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -19,7 +19,7 @@ class MachineSheetController extends Controller
 {
     public function index(Request $request, MachineSheetService $sheet)
     {
-        $request->validate(['month' => 'nullable|date_format:Y-m', 'department_id' => 'nullable|integer', 'process_id' => 'nullable|integer', 'asset_id' => 'nullable|integer', 'export' => 'nullable|in:csv']);
+        $request->validate(['month' => 'nullable|date_format:Y-m', 'department_id' => 'nullable|integer', 'process_id' => 'nullable|integer', 'asset_id' => 'nullable|integer']);
         $limit = $request->user()->departmentLimit();
         $month = Carbon::parse(($request->query('month') ?: now()->format('Y-m')) . '-01');
         $process = $request->integer('process_id') ?: null;
@@ -32,9 +32,7 @@ class MachineSheetController extends Controller
 
         $days = $asset ? $sheet->days($asset, $month, $process) : null;
         $rows = $asset ? null : $sheet->overview($month, $department, $process);
-        if ($request->query('export') === 'csv') {
-            return $asset ? $this->exportDays($asset, $month, $days) : $this->exportOverview($month, $rows);
-        }
+        $asset ? $this->exportDays($asset, $month, $days) : $this->exportOverview($month, $rows);
 
         return view('production.sheet', [
             'month' => $month, 'asset' => $asset, 'days' => $days, 'rows' => $rows, 'department' => $department, 'process' => $process, 'locked' => $limit !== null, 'departments' => $departments,
@@ -45,8 +43,10 @@ class MachineSheetController extends Controller
         ]);
     }
 
-    protected function exportDays(Asset $asset, Carbon $month, $days)
+    protected function exportDays(Asset $asset, Carbon $month, $days): void
     {
+        $more = ['lead' => [$asset->entity?->name, $asset->department?->name, $month->format('F Y')]];
+        $columns = ['date' => 'Date', 'process' => 'Process', 'what' => 'What', 'from' => 'From', 'to' => 'To', 'hours' => 'Hours', 'output' => 'Made', 'unit' => 'Unit', 'expected' => 'Should make', 'efficiency' => 'Efficiency', 'labour' => 'Labour', 'reason' => 'Reason', 'remarks' => 'Remarks'];
         $time = fn ($l, $k, $edge) => $l[$k] ? ($l[$edge] ? '' : $l[$k]->format('h:i A')) : '';
         $rows = $days->sortKeys()->flatMap(function ($d) use ($time) {
             $out = $d['lines']->map(function ($l) use ($d, $time) {
@@ -54,19 +54,17 @@ class MachineSheetController extends Controller
                 $stop = $l['type'] === 'stop';
                 return ['date' => $d['date']->format('d-m-Y'), 'process' => $r->process?->name, 'what' => ['run' => 'Ran', 'running' => 'Running', 'stop' => 'Stopped'][$l['type']], 'from' => $time($l, 'from', 'before'), 'to' => $l['type'] === 'running' ? '' : $time($l, 'to', 'after'), 'hours' => $l['hours'],
                     'output' => $l['type'] === 'run' ? round($r->output_quantity, 2) : '', 'unit' => $l['type'] === 'run' ? $r->unit : '', 'expected' => $l['type'] === 'run' ? $r->expectedOutput() : '', 'efficiency' => $l['type'] === 'run' && $r->efficiency() !== null ? $r->efficiency() . '%' : '',
-                    'reason' => $stop ? MachineStop::REASONS[$r->reason] ?? $r->reason : '', 'remarks' => $r->remarks];
+                    'labour' => $stop ? '' : $r->labour_count, 'reason' => $stop ? MachineStop::REASONS[$r->reason] ?? $r->reason : '', 'remarks' => $r->remarks];
             });
             return $out->push(['date' => $d['date']->format('d-m-Y'), 'what' => 'DAY TOTAL', 'hours' => $d['hours'], 'output' => $d['output'], 'unit' => $d['unit'], 'expected' => $d['expected'], 'efficiency' => $d['efficiency'] !== null ? $d['efficiency'] . '%' : '', 'reason' => $d['stopped'] ? 'Stopped ' . $d['stopped'] . ' h' : '']);
         })->all();
-        return ReportExportService::csvSections('Machine sheet ' . $asset->asset_code . ' ' . $month->format('Y-m'), [$asset->entity?->name ?? '', $asset->name . ' (' . $asset->asset_code . '), ' . ($asset->department?->name ?? ''), $month->format('F Y')], [
-            ['title' => 'Every run and stop', 'columns' => ['date' => 'Date', 'process' => 'Process', 'what' => 'What', 'from' => 'From', 'to' => 'To', 'hours' => 'Hours', 'output' => 'Made', 'unit' => 'Unit', 'expected' => 'Should make', 'efficiency' => 'Efficiency', 'reason' => 'Reason', 'remarks' => 'Remarks'], 'rows' => $rows]]);
+        app(PageTools::class)->table('machine-sheet', 'Machine sheet ' . $asset->name . ' (' . $asset->asset_code . ')', $columns, $rows, $more);
     }
 
-    protected function exportOverview(Carbon $month, $rows)
+    protected function exportOverview(Carbon $month, $rows): void
     {
-        return ReportExportService::csvSections('Machine sheet ' . $month->format('Y-m'), [app(\App\Services\EntityContext::class)->label(), $month->format('F Y')], [
-            ['title' => 'All machines', 'columns' => ['department' => 'Department', 'process_name' => 'Process', 'code' => 'Code', 'name' => 'Machine', 'days' => 'Days', 'hours' => 'Hours run', 'output' => 'Made', 'unit' => 'Unit', 'expected' => 'Should make', 'eff' => 'Efficiency', 'stops' => 'Stops', 'stopped' => 'Hours stopped'],
-             'rows' => $rows->map(fn ($r) => ['process_name' => $r['process']?->name, 'code' => $r['asset']->asset_code, 'name' => $r['asset']->name, 'eff' => $r['efficiency'] !== null ? $r['efficiency'] . '%' : ''] + $r)->all()]]);
+        app(PageTools::class)->table('machine-sheets', 'Machine sheet', ['department' => 'Department', 'process_name' => 'Process', 'code' => 'Code', 'name' => 'Machine', 'days' => 'Days', 'hours' => 'Hours run', 'output' => 'Made', 'unit' => 'Unit', 'expected' => 'Should make', 'eff' => 'Efficiency', 'stops' => 'Stops', 'stopped' => 'Hours stopped'],
+            $rows->map(fn ($r) => ['process_name' => $r['process']?->name, 'code' => $r['asset']->asset_code, 'name' => $r['asset']->name, 'eff' => $r['efficiency'] !== null ? $r['efficiency'] . '%' : ''] + $r)->all(), ['lead' => [$month->format('F Y')]]);
     }
 
     // ------------------------------------------------------------ Stops

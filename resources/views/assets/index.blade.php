@@ -8,7 +8,7 @@
 @endsection
 
 @section('content')
-<form class="filter-bar row g-2 align-items-end" method="GET">
+<form class="filter-bar row g-2 align-items-end" method="GET">@include('partials.keep-dates')
     <div class="col-md-3"><input type="text" name="q" value="{{ request('q') }}" class="form-control" placeholder="Search code, name, serial…"></div>
     <div class="col-md-2">
         <select name="status" class="form-select" data-autosubmit><option value="">All statuses</option>
@@ -30,13 +30,14 @@
             @foreach($categories as $c)<option value="{{ $c->id }}" @selected(request('category_id') == $c->id)>{{ $c->name }}</option>@endforeach
         </select>
     </div>
+    <div class="col-md-2"><select name="clean" class="form-select" data-autosubmit aria-label="Clean (ERP)"><option value="">Clean or not</option><option value="0" @selected(request('clean') === '0')>To clean</option><option value="1" @selected(request('clean') === '1')>Clean</option></select></div>
     <div class="col-md-1 d-flex gap-1"><button class="btn btn-primary w-100"><i class="bi bi-search"></i></button><a href="{{ route('assets.index') }}" class="btn btn-light" title="Reset"><i class="bi bi-x"></i></a></div>
 </form>
 
 <div class="card">
     <div class="table-responsive">
         <table class="table table-hover mb-0">
-            <thead><tr><th>Code</th><th>Machine</th><th>Category</th><th>Department</th><th>Parent</th><th>Criticality</th><th>Status</th><th class="text-end">Run Hrs</th><th></th></tr></thead>
+            <thead><tr><th>Code</th><th>Machine</th><th>Department</th><th>Importance</th><th>Status</th><th class="text-end">Entries (ERP)</th><th class="text-end">Hours run</th><th class="text-end">Breakdowns</th><th></th></tr></thead>
             <tbody>
             @forelse($assets as $asset)
             <tr class="row-{{ $asset->criticality }}">
@@ -44,15 +45,15 @@
                 <td>
                     <div class="d-flex align-items-center gap-2">
                         @if($asset->image)<img src="{{ $asset->image_url }}" class="rounded" style="width:34px;height:34px;object-fit:cover">@endif
-                        <div>{{ $asset->name }}<div class="text-muted small">{{ $asset->machine_number }} {{ $asset->location ? '· ' . $asset->location : '' }}</div></div>
+                        <div>{{ $asset->name }}<div class="text-muted small">{{ $asset->category?->name }} {{ $asset->machine_number }} {{ $asset->location ? '· ' . $asset->location : '' }}</div></div>
                     </div>
                 </td>
-                <td>{{ $asset->category?->name }}</td>
                 <td>{{ $asset->department?->name }}</td>
-                <td class="small">{{ $asset->parent?->name }}</td>
                 <td>{!! status_badge($asset->criticality) !!}</td>
-                <td>{!! status_badge($asset->status, \App\Models\Asset::STATUSES[$asset->status] ?? null) !!}</td>
-                <td class="text-end">{{ number_format($asset->current_running_hours, 0) }}</td>
+                <td>{!! status_badge($asset->status, \App\Models\Asset::STATUSES[$asset->status] ?? null) !!}@if($asset->erp_clean === false) <span class="badge text-bg-warning">To clean</span>@endif</td>
+                <td class="text-end">{{ $asset->entries === null ? '-' : number_format($asset->entries) }}</td>
+                <td class="text-end">{{ number_format((float) $asset->period_hours, 0) }}</td>
+                <td class="text-end {{ $asset->breakdowns ? 'text-danger fw-semibold' : '' }}">{{ $asset->breakdowns }}</td>
                 <td class="text-end text-nowrap">
                     <a href="{{ route('assets.show', $asset) }}" class="btn btn-sm btn-light" title="View"><i class="bi bi-eye"></i></a>
                     @can('pm.assets.edit')<a href="{{ route('assets.edit', $asset) }}" class="btn btn-sm btn-light" title="Edit"><i class="bi bi-pencil"></i></a>@endcan

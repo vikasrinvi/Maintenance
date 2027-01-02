@@ -6,6 +6,7 @@ use App\Models\PmLog;
 use App\Models\PmSchedule;
 use App\Services\AttachmentService;
 use App\Services\PreventiveMaintenanceService;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 
 class PmScheduleController extends Controller
@@ -16,11 +17,10 @@ class PmScheduleController extends Controller
 
     public function index(Request $request)
     {
-        $schedules = PmSchedule::with(['plan.asset', 'plan.technician', 'workOrder'])
+        $schedules = app(PageTools::class)->list(PmSchedule::with(['plan.asset', 'plan.technician', 'workOrder'])
             ->when($request->status, fn ($q, $v) => $q->where('status', $v))
             ->when(!$request->status, fn ($q) => $q->whereIn('status', ['due', 'in_progress']))
-            ->orderBy('due_date')
-            ->paginate(20)->withQueryString();
+            ->orderBy('due_date'), 'pm-schedules', 20);
 
         return view('pm.schedules.index', compact('schedules'));
     }
@@ -89,11 +89,9 @@ class PmScheduleController extends Controller
 
     public function logs(Request $request)
     {
-        $logs = PmLog::with(['plan', 'asset', 'completer', 'workOrder'])
+        $logs = app(PageTools::class)->list(PmLog::with(['plan', 'asset', 'completer', 'workOrder'])
             ->when($request->asset_id, fn ($q, $v) => $q->where('asset_id', $v))
-            ->when($request->from, fn ($q, $v) => $q->whereDate('completed_date', '>=', $v))
-            ->when($request->to, fn ($q, $v) => $q->whereDate('completed_date', '<=', $v))
-            ->latest('completed_date')->paginate(20)->withQueryString();
+            ->latest('completed_date'), 'pm-logs', 20);
 
         return view('pm.logs.index', compact('logs'));
     }

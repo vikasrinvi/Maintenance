@@ -8,6 +8,7 @@ use App\Models\ToolMove;
 use App\Services\AttachmentService;
 use App\Services\EntityContext;
 use App\Services\ToolService;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -21,10 +22,12 @@ class ToolController extends Controller
     public function index(Request $request)
     {
         $department = $this->department($request);
-        $tools = Tool::visibleTo($request->user())->with(['entity', 'department'])->where('is_active', true)->when($department !== null, fn ($q) => $department ? $q->where('department_id', $department) : $q->whereNull('department_id'))
+        [$from, $to] = app(PageTools::class)->period(today()->subYear()->addDay());
+        $moved = fn ($type) => fn ($q) => $q->where('type', $type)->whereBetween('created_at', [$from . ' 00:00:00', $to . ' 23:59:59']);
+        $tools = app(PageTools::class)->all(Tool::visibleTo($request->user())->with(['entity', 'department'])->withSum(['moves as given' => $moved('give')], 'quantity')->withSum(['moves as gone' => $moved('gone')], 'quantity')->where('is_active', true)->when($department !== null, fn ($q) => $department ? $q->where('department_id', $department) : $q->whereNull('department_id'))
             ->when($request->q, fn ($q, $v) => $q->where(fn ($s) => $s->where('name', 'like', "%$v%")->orWhere('size', 'like', "%$v%")->orWhere('place', 'like', "%$v%")))
             ->when($request->kind, fn ($q, $v) => $q->where('kind', $v))
-            ->orderBy('name')->get();
+            ->orderBy('name'), 'tools', ['period' => [$from, $to]]);
 
         return view('tools.index', [
             'tools'       => $tools,
@@ -39,13 +42,20 @@ class ToolController extends Controller
     public function show(Tool $tool)
     {
         abort_unless($tool->isVisibleTo(auth()->user()), 403);
-        return view('tools.show', ['tool' => $tool, 'moves' => $tool->load(['department', 'attachments.uploader'])->moves()->with(['user', 'department'])->paginate(30)]);
+        return view('tools.show', ['tool' => $tool, 'moves' => app(PageTools::class)->list($tool->load(['department', 'attachments.uploader'])->moves()->with(['user', 'department'])->getQuery(), 'tool-moves', 30, ['title' => 'Book of ' . $tool->label])]);
     }
 
     public function missing(Request $request)
     {
         $department = $this->department($request);
-        return view('tools.missing', ['short' => $this->service->short($department), 'late' => $this->service->late(), 'reasons' => $this->service->reasons(now()->subYear(), $department), 'groups' => $this->service->byDepartment(), 'department' => $department]);
+        [$from, $to] = app(PageTools::class)->period(today()->subYear()->addDay());
+        app(PageTools::class)->tables('tools-missing', 'Missing tools', fn () => [
+            ['title' => 'Departments', 'columns' => ['name' => 'Department', 'kinds' => 'Kinds', 'needed' => 'Needed', 'have' => 'We have', 'short' => 'Missing', 'out' => 'With people'], 'rows' => $this->service->byDepartment()->all()],
+            ['title' => 'We do not have enough', 'columns' => ['tool' => 'Tool', 'department' => 'Department', 'needed' => 'Needed', 'have' => 'We have', 'short' => 'Missing', 'why' => 'Reason'], 'rows' => $this->service->short($department)->map(fn ($t) => ['tool' => $t->label, 'department' => $t->department?->name ?? 'Common store', 'needed' => $t->needed_qty, 'have' => $t->owned_qty, 'short' => $t->short, 'why' => $t->why])->all()],
+            ['title' => 'Not returned in time', 'columns' => ['person' => 'Person', 'tool' => 'Tool', 'n' => 'Pieces', 'due' => 'Back by'], 'rows' => $this->service->late()->map(fn ($m) => ['person' => $m->person, 'tool' => $m->tool->label, 'n' => $m->open_qty, 'due' => show_date($m->due_date)])->all()],
+            ['title' => 'Why tools go missing', 'columns' => ['why' => 'Reason', 'n' => 'Pieces'], 'rows' => $this->service->reasons(\Illuminate\Support\Carbon::parse($from), $department, $to)->map(fn ($n, $why) => compact('why', 'n'))->values()->all()],
+        ], ['dates' => true, 'label' => 'Lost or broken', 'from' => $from, 'to' => $to]);
+        return view('tools.missing', ['short' => $this->service->short($department), 'late' => $this->service->late(), 'reasons' => $this->service->reasons(\Illuminate\Support\Carbon::parse($from), $department, $to), 'groups' => $this->service->byDepartment(), 'department' => $department]);
     }
 
     public function countForm(Request $request)

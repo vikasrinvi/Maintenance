@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Category;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -48,7 +49,7 @@ class CategoryController extends Controller
     protected function page(Category $category)
     {
         return view('admin.masters.categories', [
-            'categories' => Category::where('type', $category->type)->orderBy('name')->get(),
+            'categories' => app(PageTools::class)->all(Category::where('type', $category->type)->orderBy('name'), 'categories'),
             'category'   => $category,
             'type'       => $category->type,
         ]);

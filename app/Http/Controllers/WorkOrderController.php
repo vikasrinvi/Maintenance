@@ -16,7 +16,9 @@ use App\Models\WorkOrderTask;
 use App\Services\AttachmentService;
 use App\Services\EntityContext;
 use App\Services\WorkOrderService;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 
@@ -30,7 +32,7 @@ class WorkOrderController extends Controller
     {
         $user = $request->user();
 
-        $workOrders = WorkOrder::with(['asset', 'technician', 'team', 'request'])
+        $workOrders = app(PageTools::class)->list(WorkOrder::with(['asset', 'technician', 'team', 'request'])
             ->when($request->q, fn ($q, $v) => $q->where(fn ($s) => $s->where('wo_no', 'like', "%$v%")->orWhere('description', 'like', "%$v%")))
             ->when($request->status, fn ($q, $v) => $q->where('status', $v))
             ->when($request->open, fn ($q) => $q->whereNotIn('status', ['closed', 'cancelled']))
@@ -41,11 +43,8 @@ class WorkOrderController extends Controller
             ->when($request->assigned_to, fn ($q, $v) => $q->where('assigned_to', $v))
             ->when($request->mine, fn ($q) => $q->where('assigned_to', $user->id))
             ->when($request->department_id, fn ($q, $v) => $q->where('department_id', $v))
-            ->when($request->from, fn ($q, $v) => $q->whereDate('created_at', '>=', $v))
-            ->when($request->to, fn ($q, $v) => $q->whereDate('created_at', '<=', $v))
             ->orderByRaw("FIELD(status,'open','assigned','in_progress','on_hold','verification_pending','completed','closed','cancelled')")
-            ->latest()
-            ->paginate(20)->withQueryString();
+            ->latest(), 'work-orders', 20);
 
         return view('work-orders.index', [
             'workOrders'  => $workOrders,
@@ -235,15 +234,21 @@ class WorkOrderController extends Controller
     {
         $this->authorizeOpenWork($workOrder);
         $data = $request->validate([
-            'user_id'   => 'required|exists:users,id',
+            'user_id'   => 'nullable|required_without:name|exists:users,id',
+            'name'      => 'nullable|string|max:100',
+            'people'    => 'nullable|integer|min:1|max:200',
             'work_date' => 'required|date',
             'hours'     => 'required|numeric|min:0.25|max:24',
             'rate'      => 'nullable|numeric|min:0',
             'remarks'   => 'nullable|string|max:255',
-        ]);
+        ], ['user_id.required_without' => 'Choose a person, or write who helped.']);
+        $data['people'] = $data['people'] ?? 1;
+        if (!empty($data['name'])) {
+            $data['user_id'] = null; // helpers without a login
+        }
         $data['rate'] = $data['rate'] ?? setting('pm.labour_rate', 0);
         $workOrder->labour()->create($data);
-        $workOrder->update(['labour_hours' => $workOrder->labour()->sum('hours')]);
+        $workOrder->update(['labour_hours' => $workOrder->labour()->sum(DB::raw('hours * people'))]);
         flash_toast('success', 'Labour hours recorded.');
         return back();
     }

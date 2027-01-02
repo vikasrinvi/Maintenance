@@ -15,7 +15,7 @@
     @empty<p class="p-3 mb-0"><i class="bi bi-check-circle text-success"></i> <span>All tools are there.</span></p>@endforelse</div></div></div>
 <div class="col-lg-5"><div class="card"><div class="card-header">Why tools go missing</div><div class="card-body">
     @php $max = max(1, $reasons->max() ?? 1); @endphp
-    @forelse($reasons as $why => $n)<div class="rank"><span class="rank-name">{{ $why }}</span><span class="meter"><span class="low" style="width:{{ round($n / $max * 100) }}%"></span></span><strong>{{ $n }}</strong></div>@empty<p class="mb-0 text-muted">No tool was lost or broken in the last year.</p>@endforelse
-    @if($reasons->isNotEmpty())<p class="kpi-note mt-2 mb-0">Pieces in the last 12 months</p>@endif
+    @forelse($reasons as $why => $n)<div class="rank"><span class="rank-name">{{ $why }}</span><span class="meter"><span class="low" style="width:{{ round($n / $max * 100) }}%"></span></span><strong>{{ $n }}</strong></div>@empty<p class="mb-0 text-muted">No tool was lost or broken in these days.</p>@endforelse
+    @if($reasons->isNotEmpty())<p class="kpi-note mt-2 mb-0">Pieces in the chosen days</p>@endif
 </div></div></div></div>
 @endsection

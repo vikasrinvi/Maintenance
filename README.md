@@ -632,8 +632,26 @@ sample work (`SEED_DEMO_DATA=false` leaves the sample work out).
 | `equipment_masters` | Machines (`pm_assets`) |
 | `process_mast` | Processes (`pm_processes`) |
 | `prod_mast`, `prod_process_tran`, `pack_process_eqpt`, `process_eqpt_mapping` | Work of the factory (section 21) |
+| `purchase_order_head`, `purchase_order_body`, `um_mast` | Material orders and their suppliers |
+| `plant_mast` | Plants |
 
 New export later: replace the file in `database/erp` and run `php artisan erp:import`. Work typed into the app stays.
 
 On a server next to the live ERP no files are needed: set `ERP_DB_DATABASE` to the ERP database. It is then only read, and
 `erp:import` refuses to write to it.
+
+## 23. Version 2.5: dates, Excel and PDF everywhere, labour, departments
+
+* **One bar on every list and report** (`partials/page-tools`, filled by `Services\Export\PageTools`): from / to date, Excel (.xlsx), PDF, *Choose format*.
+  A new list gets it with one line in `Support\Lists` and `app(PageTools::class)->list($query, 'name')` in the controller.
+* **Own Excel sheet as format** (*More > Excel and PDF look*, or *Choose format* while downloading). Upload a report of the company: the top
+  (names, logo, colours) and the column names stay, the data is thrown away at once. Columns with known names are filled by themselves
+  (`ExportService::SAME`), the others can be chosen per list. `{title} {from} {to} {date} {company} {user}` may stand in the top.
+  Also there: paper, line numbers, names for signing, and the columns of every list. Needs no extra PHP extension.
+* **Labour**: how many worked on a run, usual number per process, helpers on repair jobs, report *Labour Used in Production*.
+* **By department** (*Machines > By department*): machines, tools and labour side by side.
+* **Material orders**: real orders and suppliers of the ERP, read only.
+* **Demo runs** of machines from the ERP use the real day, product and amount. Hours, labour and the choice of the machine are samples.
+
+Upgrade: `git pull`, `php artisan migrate`, then `php artisan erp:import` for the new tables. For a fresh demo: `php artisan migrate:fresh --seed`.
+

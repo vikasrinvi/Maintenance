@@ -5,9 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\Asset;
 use App\Models\AssetBom;
 use App\Models\Spare;
-use App\Services\ReportExportService;
 use App\Services\StockAdviceService;
 use App\Services\ToolService;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 
 /** "What to buy and keep": buy now, keep in stock, usual problems, and what repairs waited for. */
@@ -17,12 +17,11 @@ class StockAdviceController extends Controller
     {
         $limit = $request->user()->departmentLimit();
         $rows = $advice->parts($limit);
-        if ($request->query('export') === 'csv') {
-            return ReportExportService::csv('What to buy and keep', ['name' => 'Part', 'stock' => 'In stock', 'unit' => 'Unit', 'month' => 'Used in a month', 'wait' => 'Days until it comes', 'keep' => 'Keep at least', 'coming' => 'Ordered', 'buy' => 'Buy', 'cost' => 'Cost'],
-                $rows->map(fn ($r) => ['unit' => $r['spare']->uom, 'stock' => $r['stock'] + 0, 'cost' => round($r['cost'], 2)] + $r)->all());
-        }
+        [$from, $to] = app(PageTools::class)->period(today()->subYear()->addDay());
+        app(PageTools::class)->table('stock-advice', 'What to buy and keep', ['name' => 'Part', 'stock' => 'In stock', 'unit' => 'Unit', 'month' => 'Used in a month', 'wait' => 'Days until it comes', 'keep' => 'Keep at least', 'coming' => 'Ordered', 'buy' => 'Buy', 'cost' => 'Cost'],
+                $rows->map(fn ($r) => ['unit' => $r['spare']->uom, 'stock' => $r['stock'] + 0, 'cost' => round($r['cost'], 2)] + $r)->all(), ['dates' => true, 'label' => 'Problems and delays of', 'from' => $from, 'to' => $to]);
         return view('stock-advice', [
-            'rows' => $rows, 'buy' => $rows->where('buy', '>', 0)->values(), 'tools' => $tools->short(), 'problems' => $advice->problems($limit)->where('name', '!=', 'Not written')->take(8), 'delays' => $advice->delays($limit),
+            'rows' => $rows, 'buy' => $rows->where('buy', '>', 0)->values(), 'tools' => $tools->short(), 'problems' => $advice->problems($limit, null, $from, $to)->where('name', '!=', 'Not written')->take(8), 'delays' => $advice->delays($limit, $from, $to),
             'missing' => $limit === null ? $advice->notInList() : collect(), 'limit' => $limit,
             'change' => $rows->filter(fn ($r) => $r['used'] > 0 && (float) $r['spare']->reorder_level != $r['keep'])->count(),
         ]);

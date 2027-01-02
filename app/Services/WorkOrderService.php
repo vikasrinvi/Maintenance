@@ -193,7 +193,7 @@ class WorkOrderService
             $workOrder->update(array_merge($data, [
                 'status'      => 'verification_pending',
                 'actual_end'  => $actualEnd,
-                'labour_hours'=> $workOrder->labour()->sum('hours') ?: ($data['labour_hours'] ?? 0),
+                'labour_hours'=> $workOrder->labour()->sum(DB::raw('hours * people')) ?: ($data['labour_hours'] ?? 0),
             ]));
             $this->endHold($workOrder);
             $workOrder->refresh();

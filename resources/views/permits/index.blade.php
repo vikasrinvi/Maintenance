@@ -4,7 +4,7 @@
 @section('breadcrumb')<li class="breadcrumb-item active">Permits</li>@endsection
 @section('page-actions')@can('pm.safety.manage')<a href="{{ route('permits.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i> New Permit</a>@endcan @endsection
 @section('content')
-<form class="filter-bar row g-2" method="GET">
+<form class="filter-bar row g-2" method="GET">@include('partials.keep-dates')
     <div class="col-md-3"><input name="q" value="{{ request('q') }}" class="form-control" placeholder="Permit no"></div>
     <div class="col-md-3"><select name="status" class="form-select" data-autosubmit><option value="">All statuses</option>@foreach(\App\Models\SafetyPermit::STATUSES as $k => $v)<option value="{{ $k }}" @selected(request('status') == $k)>{{ $v }}</option>@endforeach</select></div>
     <div class="col-md-3"><select name="permit_type" class="form-select" data-autosubmit><option value="">All types</option>@foreach(\App\Models\SafetyPermit::TYPES as $k => $v)<option value="{{ $k }}" @selected(request('permit_type') == $k)>{{ $v }}</option>@endforeach</select></div>

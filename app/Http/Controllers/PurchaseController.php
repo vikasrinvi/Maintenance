@@ -15,6 +15,7 @@ use App\Services\EntityContext;
 use App\Services\PurchaseService;
 use App\Services\StockAdviceService;
 use App\Services\ToolService;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -29,12 +30,12 @@ class PurchaseController extends Controller
     {
         $show = $request->query('show', 'open');
         $user = $request->user();
-        $list = Purchase::visibleTo($user)->with(['vendor', 'asker', 'items', 'entity', 'department'])->withCount('quotes')->withMin('quotes', 'amount')
+        $list = app(PageTools::class)->list(Purchase::visibleTo($user)->with(['vendor', 'asker', 'items', 'entity', 'department'])->withCount('quotes')->withMin('quotes', 'amount')
             ->when($show === 'open', fn ($q) => $q->whereNotIn('status', ['received', 'rejected']))
             ->when(isset(Purchase::STATUSES[$show]), fn ($q) => $q->where('status', $show))
             ->when($request->kind, fn ($q, $v) => $q->where('kind', $v))
             ->when($request->q, fn ($q, $v) => $q->where(fn ($s) => $s->where('purchase_no', 'like', "%$v%")->orWhere('title', 'like', "%$v%")))
-            ->latest('id')->paginate(20)->withQueryString();
+            ->latest('id'), 'purchases', 20);
 
         return view('purchases.index', ['purchases' => $list, 'show' => $show, 'counts' => Purchase::visibleTo($user)->selectRaw('status, COUNT(*) as n')->groupBy('status')->pluck('n', 'status')]);
     }

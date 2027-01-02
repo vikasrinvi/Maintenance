@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Export\PageTools;
 use App\Models\Checklist;
 use Illuminate\Http\Request;
 
@@ -9,7 +10,7 @@ class ChecklistController extends Controller
 {
     public function index()
     {
-        return view('pm.checklists.index', ['checklists' => Checklist::withCount('items')->orderBy('name')->get()]);
+        return view('pm.checklists.index', ['checklists' => app(PageTools::class)->all(Checklist::withCount('items')->orderBy('name'), 'checklists')]);
     }
 
     public function create()

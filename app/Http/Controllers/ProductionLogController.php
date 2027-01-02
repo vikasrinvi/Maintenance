@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\EfficiencyService;
 use App\Services\ProductionLogService;
 use App\Support\Units;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
@@ -76,7 +77,7 @@ class ProductionLogController extends Controller
             $processes = $processes->isNotEmpty() ? $processes : $byDepartment->get($a->department_id, collect());
             return [$a->id => ['department' => $a->department?->name, 'name' => $a->name, 'code' => $a->asset_code, 'capacity' => $a->capacityText(), 'processes' => $processes->values()->map(function ($p) use ($a) {
                 $c = ProductionLogService::capacity($a, $p);
-                return ['id' => $p->id, 'name' => $p->name, 'capacity' => Units::text($c['capacity'], $c['unit'], $c['basis'], $c['hours'])];
+                return ['id' => $p->id, 'name' => $p->name, 'labour' => $p->standard_labour, 'capacity' => Units::text($c['capacity'], $c['unit'], $c['basis'], $c['hours'])];
             })->all()]];
         })->all();
     }
@@ -100,7 +101,7 @@ class ProductionLogController extends Controller
         $all = $efficiency->logs($f);
 
         return view('production.runs', [
-            'logs'        => CapacityLog::with(['asset.department', 'process', 'operator'])->whereIn('id', $all->pluck('id')->unique())->latest('log_date')->latest('id')->paginate(30)->withQueryString(),
+            'logs'        => app(PageTools::class)->list(CapacityLog::with(['asset.department', 'process', 'operator'])->whereIn('id', $all->pluck('id')->unique())->latest('log_date')->latest('id'), 'runs', 30, ['period' => [$f['from'], $f['to']]]),
             'summary'     => $efficiency->measure($all, (float) $efficiency->downtime($f)->sum('downtime_hours')),
             'f'           => $f,
             'locked'      => $limit !== null,
@@ -114,7 +115,7 @@ class ProductionLogController extends Controller
         $this->checkDepartment($request, $run->asset);
         $data = $request->validate([
             'reason' => 'required|in:' . implode(',', array_keys(MachineStop::REASONS)), 'output_quantity' => 'nullable|numeric|min:0', 'output_unit' => 'nullable|string|max:20',
-            'hours_run' => 'nullable|numeric|min:0.01|max:9999', 'stopped_at' => 'nullable|date|before_or_equal:now', 'remarks' => 'nullable|string|max:255',
+            'hours_run' => 'nullable|numeric|min:0.01|max:9999', 'labour_count' => 'nullable|integer|min:0|max:500', 'stopped_at' => 'nullable|date|before_or_equal:now', 'remarks' => 'nullable|string|max:255',
         ]);
         // With an amount, this period is closed and the next one starts after the stop. Without, the batch just waits
         if (isset($data['output_quantity'])) {
@@ -169,6 +170,7 @@ class ProductionLogController extends Controller
             'hours_run'       => 'nullable|numeric|min:0.01|max:9999',
             'stopped_at'      => 'nullable|date|before_or_equal:now',
             'stop_reason'     => 'required|in:' . implode(',', array_keys(CapacityLog::STOP_REASONS)),
+            'labour_count'    => 'nullable|integer|min:0|max:500',
             'remarks'         => 'nullable|string|max:255',
         ]);
         $log = $this->service->stop($run, $data);

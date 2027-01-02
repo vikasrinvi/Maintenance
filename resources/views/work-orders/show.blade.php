@@ -177,16 +177,18 @@ $techCan = auth()->user()->hasPermission('pm.workorders.execute') && (!$wo->assi
             <div class="tab-pane fade" id="w-labour">
                 <div class="card">
                     <div class="table-responsive"><table class="table mb-0">
-                        <thead><tr><th>Date</th><th>Person</th><th class="text-end">Hours</th><th class="text-end">Rate</th><th class="text-end">Cost</th><th>Remarks</th></tr></thead>
-                        <tbody>@forelse($wo->labour as $l)<tr><td>{{ show_date($l->work_date) }}</td><td>{{ $l->user->name }}</td><td class="text-end">{{ $l->hours + 0 }}</td><td class="text-end">{{ money($l->rate) }}</td><td class="text-end">{{ money($l->hours * $l->rate) }}</td><td class="small">{{ $l->remarks }}</td></tr>
-                        @empty<tr><td colspan="6" class="text-muted small text-center py-3">No labour recorded</td></tr>@endforelse</tbody>
-                        @if($wo->labour->isNotEmpty())<tfoot><tr><th colspan="2" class="text-end">Total</th><th class="text-end">{{ $wo->labour->sum('hours') + 0 }}</th><th></th><th class="text-end">{{ money($wo->labourCost()) }}</th><th></th></tr></tfoot>@endif
+                        <thead><tr><th>Date</th><th>Person</th><th class="text-end">People</th><th class="text-end">Hours each</th><th class="text-end">Rate</th><th class="text-end">Cost</th><th>Remarks</th></tr></thead>
+                        <tbody>@forelse($wo->labour as $l)<tr><td>{{ show_date($l->work_date) }}</td><td>{{ $l->who }}</td><td class="text-end">{{ $l->people }}</td><td class="text-end">{{ $l->hours + 0 }}</td><td class="text-end">{{ money($l->rate) }}</td><td class="text-end">{{ money($l->hours * $l->people * $l->rate) }}</td><td class="small">{{ $l->remarks }}</td></tr>
+                        @empty<tr><td colspan="7" class="text-muted small text-center py-3">No labour recorded</td></tr>@endforelse</tbody>
+                        @if($wo->labour->isNotEmpty())<tfoot><tr><th colspan="3" class="text-end">Labour hours</th><th class="text-end">{{ $wo->labour->sum(fn ($l) => $l->hours * $l->people) + 0 }}</th><th></th><th class="text-end">{{ money($wo->labourCost()) }}</th><th></th></tr></tfoot>@endif
                     </table></div>
                     @if($techCan && $wo->isOpen())
                     <div class="card-footer"><form method="POST" action="{{ route('work-orders.labour.store', $wo) }}" class="row g-2 align-items-end">@csrf
-                        <div class="col-md-3"><label class="form-label small">Person</label><select name="user_id" class="form-select form-select-sm" required>@foreach($technicians as $t)<option value="{{ $t->id }}" @selected($t->id == ($wo->assigned_to ?? auth()->id()))>{{ $t->name }}</option>@endforeach</select></div>
+                        <div class="col-md-3"><label class="form-label small">Person</label><select name="user_id" class="form-select form-select-sm">@foreach($technicians as $t)<option value="{{ $t->id }}" @selected($t->id == ($wo->assigned_to ?? auth()->id()))>{{ $t->name }}</option>@endforeach</select></div>
+                        <div class="col-md-3"><label class="form-label small">Or helpers without login</label><input name="name" class="form-control form-control-sm" maxlength="100" placeholder="Example: Helpers"></div>
+                        <div class="col-md-2"><label class="form-label small">How many people</label><input type="number" min="1" max="200" name="people" value="1" class="form-control form-control-sm"></div>
                         <div class="col-md-2"><label class="form-label small">Date</label><input type="date" name="work_date" class="form-control form-control-sm" value="{{ today()->toDateString() }}" required></div>
-                        <div class="col-md-2"><label class="form-label small">Hours</label><input type="number" step="0.25" name="hours" class="form-control form-control-sm" required></div>
+                        <div class="col-md-2"><label class="form-label small">Hours each</label><input type="number" step="0.25" name="hours" class="form-control form-control-sm" required></div>
                         <div class="col-md-2"><label class="form-label small">Rate/hr</label><input type="number" step="0.01" name="rate" class="form-control form-control-sm" value="{{ setting('pm.labour_rate', 0) }}"></div>
                         <div class="col-md-2"><label class="form-label small">Remarks</label><input name="remarks" class="form-control form-control-sm"></div>
                         <div class="col-md-1"><button class="btn btn-sm btn-primary w-100"><i class="bi bi-plus"></i></button></div>

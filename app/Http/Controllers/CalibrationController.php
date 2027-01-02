@@ -7,6 +7,7 @@ use App\Models\Calibration;
 use App\Models\Department;
 use App\Services\AttachmentService;
 use App\Services\ComplianceService;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 
 class CalibrationController extends Controller
@@ -17,11 +18,11 @@ class CalibrationController extends Controller
 
     public function index(Request $request)
     {
-        $calibrations = Calibration::with(['asset', 'department'])
+        $calibrations = app(PageTools::class)->list(Calibration::with(['asset', 'department'])
             ->when($request->status, fn ($q, $v) => $q->where('status', $v))
             ->when($request->department_id, fn ($q, $v) => $q->where('department_id', $v))
             ->when($request->q, fn ($q, $v) => $q->where(fn ($s) => $s->where('instrument_name', 'like', "%$v%")->orWhere('instrument_code', 'like', "%$v%")->orWhere('serial_number', 'like', "%$v%")))
-            ->orderBy('next_due_date')->paginate(20)->withQueryString();
+            ->orderBy('next_due_date'), 'calibrations', 20);
 
         return view('calibrations.index', ['calibrations' => $calibrations, 'departments' => Department::forLists()->get()]);
     }

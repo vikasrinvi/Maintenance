@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Department;
 use App\Models\Plant;
 use App\Models\User;
+use App\Services\Export\PageTools;
 use Illuminate\Http\Request;
 
 class DepartmentController extends Controller
@@ -53,7 +54,7 @@ class DepartmentController extends Controller
     protected function page(Department $department)
     {
         return view('admin.masters.departments', [
-            'departments' => Department::with(['plant', 'head'])->withCount('assets')->orderBy('name')->get(),
+            'departments' => app(PageTools::class)->all(Department::with(['plant', 'head'])->withCount('assets')->orderBy('name'), 'departments'),
             'department'  => $department,
             'plants'      => Plant::orderBy('name')->get(),
             'users'       => User::where('is_active', true)->orderBy('name')->get(),

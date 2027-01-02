@@ -19,6 +19,12 @@ class Vendor extends Model
         return $this->hasMany(AmcContract::class);
     }
 
+    /** Orders for material, from the ERP */
+    public function materialOrders(): HasMany
+    {
+        return $this->hasMany(MaterialOrder::class);
+    }
+
     public function purchases(): HasMany
     {
         return $this->hasMany(Purchase::class)->latest('id');
