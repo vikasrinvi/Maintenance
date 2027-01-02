@@ -8,7 +8,7 @@
 </head>
 <body onload="window.print()">
 <div class="d-flex justify-content-between align-items-start border-bottom border-2 pb-2 mb-3">
-    <div><h3 class="mb-0">{{ $wo->entity?->name ?? setting('pm.company_name') }}</h3><div>Maintenance Repair job</div></div>
+    <div>@if($logo = $wo->entity?->logoUrl())<img src="{{ $logo }}" alt="" style="height:54px;display:block;margin-bottom:6px">@endif<h3 class="mb-0">{{ $wo->entity?->name ?? setting('pm.company_name') }}</h3><div>Maintenance Repair job</div></div>
     <div class="text-end"><h3 class="mb-0">{{ $wo->wo_no }}</h3><div>Status: {{ status_label($wo->status) }} · Priority: {{ ucfirst($wo->priority) }}</div><div>Printed {{ now()->format('d M Y H:i') }}</div></div>
 </div>
 <table class="table table-bordered table-sm">

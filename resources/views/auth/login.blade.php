@@ -5,7 +5,8 @@
 <div class="login-wrap">
     <div class="login-card">
         <div class="login-brand">
-            <span class="brand-icon"><i class="bi bi-gear-wide-connected"></i></span>
+            @php $logos = \App\Models\Entity::where('is_active', true)->orderBy('name')->get()->map->logoUrl()->filter(); @endphp
+            @forelse($logos as $logo)<img src="{{ $logo }}" alt="" class="login-logo">@empty<span class="brand-icon"><i class="bi bi-gear-wide-connected"></i></span>@endforelse
             <div>
                 <h1 class="h4 mb-0 fw-bold">Maintenance</h1>
                 <small class="text-muted">{{ \App\Models\Entity::where('is_active', true)->orderBy('name')->pluck('name')->join(' · ') ?: setting('pm.company_name', config('app.name')) }}</small>

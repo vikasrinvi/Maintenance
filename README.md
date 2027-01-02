@@ -654,4 +654,5 @@ On a server next to the live ERP no files are needed: set `ERP_DB_DATABASE` to t
 * **Demo runs** of machines from the ERP use the real day, product and amount. Hours, labour and the choice of the machine are samples.
 
 Upgrade: `git pull`, `php artisan migrate`, then `php artisan erp:import` for the new tables. For a fresh demo: `php artisan migrate:fresh --seed`.
-
+* **Logo**: *More > Companies and ERP*, per company. Or put `logo-JH.png` (company code) in `database/erp` before `erp:import`.
+  It stands in the top bar, on the login page, in Excel, PDF and prints. Logos are kept in `storage`, not in the repository.

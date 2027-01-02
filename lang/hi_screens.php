@@ -1521,4 +1521,5 @@ return [
     'Tools needed' => 'औज़ार चाहिए',
     'Tools we have' => 'औज़ार हैं',
     'Tools missing' => 'औज़ार कम',
+    'Logo' => 'लोगो',
 ];

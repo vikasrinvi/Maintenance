@@ -463,3 +463,7 @@ section.card .rank { grid-template-columns: minmax(90px, 34%) 1fr 150px; }
 @media print { .page-tools { display: none; } }
 .wide-rank .rank { grid-template-columns: minmax(90px, 42%) 1fr 96px; }
 .group-head th, .group-head td { padding-left: .5rem !important; padding-right: .5rem !important; } .group-head thead th { white-space: normal; vertical-align: bottom; }
+/* Logo of the company */
+.erp-brand.with-logo { display: flex; align-items: center; gap: .75rem; } .erp-logo { height: 46px; width: auto; max-width: 150px; object-fit: contain; background: #fff; border-radius: .4rem; padding: 3px 6px; } .login-logo { max-height: 72px; max-width: 200px; object-fit: contain; }
+@media (max-width: 600px) { .erp-logo { height: 40px; max-width: 120px; } .login-brand { flex-wrap: wrap; } }
+.login-brand { flex-wrap: wrap; }

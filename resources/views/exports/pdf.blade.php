@@ -9,7 +9,7 @@ td.num { text-align: right; white-space: nowrap; } tr.sum td { font-weight: bold
 .sign td { border: 0; padding-top: 44px; text-align: center; font-weight: bold; }
 .page { position: fixed; bottom: -22px; right: 0; font-size: 7px; color: #888; } .page:after { content: counter(page); }
 </style></head><body><div class="page"></div>
-@if($top)<div class="top">@foreach($top as $line)@if(trim($line) !== '')<div>{{ $line }}</div>@endif @endforeach</div>@else<h1>{{ $words['{company}'] }}</h1>@endif
+@if($top)<div class="top">@foreach($top as $line)@if(trim($line) !== '')<div>{{ $line }}</div>@endif @endforeach</div>@else @if($logo)<img src="{{ $logo }}" style="height:44px;margin-bottom:4px"><br>@endif<h1>{{ $words['{company}'] }}</h1>@endif
 <div class="title">{{ $title }}</div><div class="meta">{{ $words['{info}'] }}</div>
 @php $show = fn ($v) => is_bool($v) ? ($v ? 'Yes' : 'No') : (is_float($v) || (is_numeric($v) && str_contains((string) $v, '.') && !preg_match('/^0\d/', (string) $v)) ? rtrim(rtrim(number_format((float) $v, 2), '0'), '.') : $v); @endphp
 @foreach($tables as $t)

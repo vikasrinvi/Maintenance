@@ -37,13 +37,13 @@ class SheetFormat
     }
 
     /** Plain look, when no sheet was uploaded. */
-    public static function plain(): self
+    public static function plain(?string $logo = null): self
     {
         $cell = fn ($r, $s, $t) => "<c r=\"$r\" s=\"$s\" t=\"inlineStr\"><is><t>$t</t></is></c>";
         $xf = fn ($font, $fill, $border, $align = '') => "<xf numFmtId=\"0\" fontId=\"$font\" fillId=\"$fill\" borderId=\"$border\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyAlignment=\"1\"><alignment vertical=\"top\"$align/></xf>";
         $head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
         $line = '<left style="thin"><color rgb="FFBFC4B0"/></left><right style="thin"><color rgb="FFBFC4B0"/></right><top style="thin"><color rgb="FFBFC4B0"/></top><bottom style="thin"><color rgb="FFBFC4B0"/></bottom><diagonal/>';
-        return new self([
+        $files = [
             '[Content_Types].xml' => $head . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
             '_rels/.rels' => $head . '<Relationships xmlns="' . self::PKG . '"><Relationship Id="rId1" Type="' . self::REL . '/officeDocument" Target="xl/workbook.xml"/></Relationships>',
             'xl/workbook.xml' => $head . '<workbook xmlns="' . self::MAIN . '" xmlns:r="' . self::REL . '"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>',
@@ -53,7 +53,23 @@ class SheetFormat
                 . '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>' . $line . '</border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
                 . '<cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' . $xf(1, 0, 0) . $xf(2, 0, 0) . $xf(3, 0, 0) . $xf(4, 2, 1, ' wrapText="1"') . $xf(0, 0, 1, ' wrapText="1"') . '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
             'xl/worksheets/sheet1.xml' => $head . '<worksheet xmlns="' . self::MAIN . '" xmlns:r="' . self::REL . '"><sheetData><row r="1">' . $cell('A1', 1, '{company}') . '</row><row r="2">' . $cell('A2', 2, '{title}') . '</row><row r="3">' . $cell('A3', 3, '{info}') . '</row><row r="4">' . $cell('A4', 4, '') . '</row><row r="5"><c r="A5" s="5"/></row></sheetData><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/></worksheet>',
-        ]);
+        ];
+        $size = $logo ? @getimagesize($logo) : null;
+        if (!$size) {
+            return new self($files);
+        }
+        // The logo gets a row of its own above the company name
+        $ext = $size[2] === IMAGETYPE_JPEG ? 'jpeg' : 'png';
+        $tall = 52;
+        [$w, $h] = [(int) round($size[0] / $size[1] * $tall * 9525), $tall * 9525];
+        $sheet = preg_replace_callback('/(<row r="|r="A)(\d)"/', fn ($m) => $m[1] . ($m[2] + 1) . '"', $files['xl/worksheets/sheet1.xml']);
+        $files['xl/worksheets/sheet1.xml'] = str_replace(['<sheetData>', '</worksheet>'], ['<sheetData><row r="1" ht="44" customHeight="1"/>', '<drawing r:id="rId1"/></worksheet>'], $sheet);
+        $files['xl/worksheets/_rels/sheet1.xml.rels'] = $head . '<Relationships xmlns="' . self::PKG . '"><Relationship Id="rId1" Type="' . self::REL . '/drawing" Target="../drawings/drawing1.xml"/></Relationships>';
+        $files['xl/drawings/_rels/drawing1.xml.rels'] = $head . '<Relationships xmlns="' . self::PKG . '"><Relationship Id="rId1" Type="' . self::REL . '/image" Target="../media/logo.' . $ext . '"/></Relationships>';
+        $files['xl/drawings/drawing1.xml'] = $head . '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>19050</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>19050</xdr:rowOff></xdr:from><xdr:ext cx="' . $w . '" cy="' . $h . '"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="1" name="Logo"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip xmlns:r="' . self::REL . '" r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' . $w . '" cy="' . $h . '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>';
+        $files['xl/media/logo.' . $ext] = file_get_contents($logo);
+        $files['[Content_Types].xml'] = str_replace('<Override PartName="/xl/workbook.xml"', '<Default Extension="' . $ext . '" ContentType="image/' . $ext . '"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/><Override PartName="/xl/workbook.xml"', $files['[Content_Types].xml']);
+        return new self($files);
     }
 
     // ------------------------------------------------------------------ Reading

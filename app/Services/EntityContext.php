@@ -59,6 +59,13 @@ class EntityContext
         return $this->selected ?? $this->preferred ?? ($options->count() === 1 ? $options->first()->id : null);
     }
 
+    /** Whose logo stands on the pages and files: the picked company, or with all of them the first that has one. */
+    public function logo(): ?Entity
+    {
+        $from = $this->selected ? Entity::whereKey($this->selected)->get() : $this->options();
+        return $from->first(fn ($e) => $e->logoPath() !== null);
+    }
+
     public function label(): string
     {
         if ($this->selected) {

@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Entity;
+use App\Models\Setting;
 use App\Services\Erp\ErpImportService;
 use Illuminate\Console\Command;
 
@@ -37,6 +39,25 @@ class ErpImport extends Command
         if (!$this->option('no-sync') && $this->call('erp:sync') !== self::SUCCESS) {
             return self::FAILURE;
         }
+        $this->logos($folder);
         return $failed ? self::FAILURE : self::SUCCESS;
+    }
+
+    /** logo-JH.png in the same folder is the logo of company JH. One chosen in the app stays. */
+    protected function logos(string $folder): void
+    {
+        foreach (Entity::all()->filter(fn ($e) => !$e->logoPath()) as $e) {
+            foreach (['png', 'jpg', 'jpeg'] as $ext) {
+                foreach (glob($folder . "/{logo-{$e->code}.$ext,*/logo-{$e->code}.$ext}", defined('GLOB_BRACE') ? GLOB_BRACE : 0) ?: [] as $file) {
+                    $e->setLogo($file);
+                    $this->info("Logo of {$e->name} taken over.");
+                    continue 3;
+                }
+            }
+        }
+        // The name of the sample factory makes way for the real one
+        if (Entity::exists()) {
+            Setting::where('key', 'pm.company_name')->where('value', 'Demo Industries Pvt. Ltd.')->update(['value' => Entity::where('is_active', true)->orderBy('name')->get()->map(fn ($e) => ucwords(strtolower($e->label)))->join(' + ')]);
+        }
     }
 }

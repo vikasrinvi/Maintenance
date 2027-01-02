@@ -58,6 +58,33 @@ class ErpController extends Controller
         return back();
     }
 
+    /** The logo of a company, also on the login page. */
+    public function logo(Entity $entity)
+    {
+        $path = $entity->logoPath();
+        abort_unless($path, 404);
+        return response()->file($path, ['Cache-Control' => 'public, max-age=604800', 'X-Content-Type-Options' => 'nosniff']);
+    }
+
+    public function saveLogo(Request $request, Entity $entity)
+    {
+        $request->validate(['logo' => 'required|file|mimes:png,jpg,jpeg|max:2048'], ['logo.*' => 'Please choose a PNG or JPG picture, 2 MB at most.']);
+        try {
+            $entity->setLogo($request->file('logo')->getRealPath());
+        } catch (\RuntimeException $e) {
+            return back()->withErrors(['logo' => $e->getMessage()]);
+        }
+        flash_toast('success', 'Logo saved.');
+        return back();
+    }
+
+    public function dropLogo(Entity $entity)
+    {
+        $entity->dropLogo();
+        flash_toast('success', 'Logo removed.');
+        return back();
+    }
+
     public function storeEntity(Request $request)
     {
         $data = $request->validate(['code' => 'required|string|max:10|unique:pm_entities,code', 'name' => 'required|string|max:150', 'short_name' => 'nullable|string|max:50']);

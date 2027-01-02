@@ -462,6 +462,8 @@ Route::middleware('auth')->group(function () {
             Route::post('erp/demo', [ErpController::class, 'loadDemo'])->name('erp.demo');
             Route::delete('erp/demo', [ErpController::class, 'clearDemo'])->name('erp.demo.clear');
             Route::post('erp/companies', [ErpController::class, 'storeEntity'])->name('erp.companies.store');
+            Route::post('erp/companies/{entity}/logo', [ErpController::class, 'saveLogo'])->name('erp.companies.logo');
+            Route::delete('erp/companies/{entity}/logo', [ErpController::class, 'dropLogo'])->name('erp.companies.logo.drop');
             Route::get('settings', [SettingController::class, 'edit'])->name('settings.edit');
             Route::put('settings', [SettingController::class, 'update'])->name('settings.update');
         });
@@ -473,3 +475,6 @@ Route::middleware('auth')->group(function () {
         Route::get('audit', [AuditController::class, 'index'])->name('audit.index')->middleware('permission:pm.audit.view');
     });
 });
+
+// The login page shows it too, so no login is needed
+Route::get('logo/{entity}', [ErpController::class, 'logo'])->name('logo');

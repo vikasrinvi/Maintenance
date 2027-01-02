@@ -12,7 +12,8 @@ $hindi = app()->getLocale() === 'hi';
 @endphp
 <header class="erp-head">
     <div class="erp-bar">
-        <a class="erp-brand" href="{{ route('dashboard') }}" data-no-translate><span class="erp-company-name">{{ $companyName }}</span><small>{{ $hindi ? 'मेंटेनेंस विभाग' : 'Maintenance department' }}</small></a>
+        @php $logo = $company ? $company->logoUrl() : $companies->map->logoUrl()->filter()->first(); @endphp
+        <a class="erp-brand {{ $logo ? 'with-logo' : '' }}" href="{{ route('dashboard') }}" data-no-translate>@if($logo)<img src="{{ $logo }}" alt="" class="erp-logo">@endif<span><span class="erp-company-name">{{ $companyName }}</span><small>{{ $hindi ? 'मेंटेनेंस विभाग' : 'Maintenance department' }}</small></span></a>
         @if($companies->count() > 1)
         <button type="button" class="head-btn" data-bs-toggle="modal" data-bs-target="#companyModal"><i class="bi bi-building"></i> <span>Change company</span></button>
         @endif

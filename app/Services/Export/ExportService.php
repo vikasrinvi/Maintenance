@@ -157,10 +157,11 @@ class ExportService
     protected function xlsx(array $c, array $tables, array $words): string
     {
         $f = $c['format'];
-        $sheet = $f ? $f->sheet() : SheetFormat::plain();
+        $logo = $f ? null : app(EntityContext::class)->logo()?->logoPath();
+        $sheet = $f ? $f->sheet() : SheetFormat::plain($logo);
         // Widths of the sheet stay when its own columns are used
         $own = $f && count($tables) === 1 && array_column($tables[0]['columns'], 1) === array_values($f->headings);
-        return $sheet->fill($f ? $f->header_row : 4, $tables, ['words' => $words, 'texts' => $f?->changes ?? [], 'sign' => $c['sign'], 'orientation' => $c['orientation'], 'widths' => !$own, 'filter' => true]);
+        return $sheet->fill($f ? $f->header_row : ($logo ? 5 : 4), $tables, ['words' => $words, 'texts' => $f?->changes ?? [], 'sign' => $c['sign'], 'orientation' => $c['orientation'], 'widths' => !$own, 'filter' => true]);
     }
 
     protected function csv(array $tables, array $lead): string
@@ -200,7 +201,10 @@ class ExportService
         }
         $wide = max(array_map(fn ($t) => count($t['columns']), $tables));
         $turn = $c['orientation'] === 'auto' ? ($wide > 7 ? 'landscape' : 'portrait') : $c['orientation'];
-        return Pdf::loadView('exports.pdf', ['title' => $page['title'], 'tables' => $tables, 'words' => $words, 'top' => array_map(fn ($r) => implode('   ', array_filter($r)), $top), 'sign' => array_filter(array_map('trim', explode('|', (string) $c['sign']))), 'small' => $wide > 12])
+        // Without the PHP extension gd a PNG cannot be put into a PDF
+        $logo = $c['format'] ? null : app(EntityContext::class)->logo()?->logoPath();
+        $logo = $logo && (extension_loaded('gd') || str_ends_with($logo, '.jpg')) ? 'data:image/' . (str_ends_with($logo, '.jpg') ? 'jpeg' : 'png') . ';base64,' . base64_encode(file_get_contents($logo)) : null;
+        return Pdf::loadView('exports.pdf', ['logo' => $logo, 'title' => $page['title'], 'tables' => $tables, 'words' => $words, 'top' => array_map(fn ($r) => implode('   ', array_filter($r)), $top), 'sign' => array_filter(array_map('trim', explode('|', (string) $c['sign']))), 'small' => $wide > 12])
             ->setPaper($wide > 16 ? 'a3' : 'a4', $turn)->output();
     }
 

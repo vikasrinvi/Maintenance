@@ -198,4 +198,25 @@ class ExportTest extends TestCase
         $this->as('admin')->get("/vendors/{$v->id}")->assertOk()->assertSee('PO-1');
         $this->as('technician')->get('/vendors?kind=material')->assertStatus($this->as('technician')->get('/vendors')->status());
     }
+
+    public function test_logo_of_a_company(): void
+    {
+        $e = \App\Models\Entity::create(['code' => 'LG', 'name' => 'Logo Foods', 'is_active' => true]);
+        $png = UploadedFile::fake()->image('l.png', 120, 40);
+        $this->as('employee')->post("/admin/erp/companies/{$e->id}/logo", ['logo' => $png])->assertForbidden();
+        $this->as('admin')->post("/admin/erp/companies/{$e->id}/logo", ['logo' => UploadedFile::fake()->createWithContent('x.png', '<svg/>')])->assertSessionHasErrors('logo');
+        $this->as('admin')->post("/admin/erp/companies/{$e->id}/logo", ['logo' => $png])->assertSessionHasNoErrors();
+        $this->as('admin')->get('/admin/erp')->assertOk()->assertSee("/logo/{$e->id}");
+        $x = $this->as('admin')->get('/assets?export=xlsx');
+        file_put_contents($file = tempnam(sys_get_temp_dir(), 'x'), $x->getContent());
+        $this->assertArrayHasKey('xl/media/logo.png', \App\Support\MiniZip::read($file));
+        unlink($file);
+        $this->assertSame('Code', $this->rows($x)[5][0]); // one row lower, below the logo
+        $this->as('admin')->get('/assets?export=pdf')->assertOk();
+        auth()->logout();
+        $this->get('/login')->assertOk()->assertSee('login-logo');
+        $this->get("/logo/{$e->id}")->assertOk()->assertHeader('content-type', 'image/png');
+        $this->as('admin')->delete("/admin/erp/companies/{$e->id}/logo")->assertSessionHasNoErrors();
+        $this->get("/logo/{$e->id}")->assertNotFound();
+    }
 }
