@@ -600,3 +600,20 @@ After `git pull` run `php artisan migrate`. It also adds the new rights and sett
 
 **Upload size:** PHP often allows only 2 MB a file. With Valet, Herd or another PHP-FPM server `public/.user.ini` raises it. With `php artisan serve` set `upload_max_filesize = 12M` and `post_max_size = 100M` in `php.ini` (`php --ini` shows where it is).
 
+## 21. Version 2.4: production from the ERP
+
+`php artisan erp:sync` (or **Settings > ERP**) now also copies the work of the factory. Every table is optional, the ERP is only read.
+
+| ERP table | Used for |
+|---|---|
+| `prod_mast` | Product names, offered when a machine is started |
+| `prod_process_tran` | What went in and came out of every process (`pm_batches`) |
+| `pack_process_eqpt` | Steps of every job, done or open, and the machines that can do them (`pm_job_steps`) |
+| `process_eqpt_mapping` | Planned time of a process, only offered in **Process times**, never used by itself |
+
+Where it shows: **Machines > Work of the factory**, every machine page, and every open repair request (who can take over, how many jobs wait).
+
+**Times:** most entries in the ERP are started and finished in the same minute. They are the moment of writing, not the running time. They are never used for efficiency; that needs start and stop in this app.
+
+Run it every night with `ERP_SYNC=true` in `.env` and the Laravel scheduler.
+

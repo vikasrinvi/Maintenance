@@ -270,6 +270,7 @@
     </div>
 
     <div class="col-xl-4">
+        @if($r->isOpen())@include('assets._work', ['broken' => $r->machine_stopped])@endif
         @if($r->asset->exists)
         <div class="card">
             <div class="card-header">Machine Snapshot</div>

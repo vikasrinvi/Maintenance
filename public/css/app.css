@@ -453,3 +453,4 @@ a.kpi:hover { border-color: var(--erp-leaf); color: inherit; text-decoration: no
 @media print { .finding, .kpi, tr, .chart-box, .col-xl-6 > section { break-inside: avoid; } .card-header { break-after: avoid; } .kpis.six { grid-template-columns: repeat(3, 1fr); } .table > :not(caption) > * > * { padding: 3px 5px; } .heat td { min-width: 0; padding: 3px 1px; } .heat th { padding: 2px; } .row > .col-xl-6 { width: 100%; } .rank { break-inside: avoid; } a { color: inherit !important; text-decoration: none !important; } body { background: #fff; font-size: 12px; } .table-responsive { overflow: visible !important; } }
 section.card .rank { grid-template-columns: minmax(90px, 34%) 1fr 150px; }
 @media print { section.card .table td:first-child { min-width: 130px; } .card.h-100 { height: auto !important; } .row:has(> .col-xl-6) { display: block; } .row > .col-xl-6 { margin-bottom: .8rem; } }
+[data-more][hidden] { display: none !important; }

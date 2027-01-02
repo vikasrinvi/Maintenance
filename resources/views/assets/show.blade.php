@@ -11,6 +11,7 @@
 
 @section('content')
 @include('assets._story')
+@include('assets._work')
 <div class="row g-3">
     <div class="col-xl-8">
         <div class="card">

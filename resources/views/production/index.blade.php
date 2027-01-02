@@ -50,7 +50,7 @@
     <div class="modal-header"><div><h2 class="modal-title h5" id="startTitle" data-name data-no-translate></h2><small class="text-muted d-block" data-department data-no-translate></small><small class="text-muted" data-capacity></small></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
     <div class="modal-body"><input type="hidden" name="asset_id" data-id>
         <fieldset data-process-box><legend class="form-label">Which process?</legend><input type="search" class="form-control mb-2" placeholder="Search" aria-label="Search" data-process-search hidden><div class="process-list" data-process-list></div></fieldset>
-        <div class="row g-3 mt-0"><div class="col-6"><label class="form-label" for="sb">Batch no</label><input name="batch_no" id="sb" class="form-control" maxlength="30" value="{{ old('batch_no') }}"></div><div class="col-6"><label class="form-label" for="si">Item</label><input name="item_name" id="si" class="form-control" maxlength="150" value="{{ old('item_name') }}"></div></div>
+        <div class="row g-3 mt-0"><div class="col-6"><label class="form-label" for="sb">Batch no</label><input name="batch_no" id="sb" class="form-control" maxlength="30" value="{{ old('batch_no') }}"></div><div class="col-6"><label class="form-label" for="si">Item</label><input name="item_name" id="si" list="productNames" autocomplete="off" class="form-control" maxlength="150" value="{{ old('item_name') }}"></div></div>
         <details class="more mt-3"><summary>More details (optional)</summary><div class="row g-3 mt-0">
             <div class="col-sm-6"><label class="form-label" for="sf">Other start time</label><input type="datetime-local" name="started_at" id="sf" class="form-control" max="{{ now()->format('Y-m-d\TH:i') }}"><div class="form-text">Leave empty to start now</div></div>
             <div class="col-sm-6"><label class="form-label" for="so">Operator</label><select name="operator_id" id="so" class="form-select"><option value="">-</option>@foreach($users as $u)<option value="{{ $u->id }}" @selected($u->id === auth()->id())>{{ $u->name }}</option>@endforeach</select></div>
@@ -60,4 +60,5 @@
     <div class="modal-footer"><button class="btn btn-success btn-lg w-100"><i class="bi bi-play-fill"></i> <span>Start now</span></button></div>
 </form></div></div>
 @endif
+@include('production._products')
 @endsection

@@ -18,6 +18,11 @@ class Process extends Model
         return $this->belongsToMany(Asset::class, 'pm_asset_process')->withPivot(['capacity', 'unit', 'basis', 'hours']);
     }
 
+    public function batches(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(Batch::class);
+    }
+
     public function department(): BelongsTo
     {
         return $this->belongsTo(Department::class);

@@ -25,6 +25,7 @@ class Menu
                 ['Start or stop a machine', 'Write when it ran and what it made', 'bi-power', route('production.index'), 'pm.production.view'],
                 ['Monthly machine sheet', 'Every run and stop, day by day', 'bi-table', route('production.sheet'), 'pm.production.view'],
                 ['What machines need', 'Slow machines, late service, missing parts', 'bi-heart-pulse', route('machine-needs'), 'pm.assets.view'],
+                ['Work of the factory', 'From the ERP: which machines nothing can replace', 'bi-diagram-3', route('factory-work'), 'pm.assets.view'],
                 ['Machine list', 'All machines and their history', 'bi-card-list', route('assets.index'), 'pm.assets.view'],
                 ['Service due', 'Service to be done now', 'bi-calendar-check', route('pm.schedules.index'), 'pm.pm.view'],
                 ['Service calendar', 'The whole month on one page', 'bi-calendar3', route('pm.calendar'), 'pm.pm.view'],
@@ -79,7 +80,7 @@ class Menu
 
     /** Which section a page belongs to, by route name. */
     protected const PAGES = [
-        'repair' => ['requests.*', 'work-orders.*'], 'machines' => ['production.*', 'machine-needs', 'assets.*', 'pm.schedules.*', 'pm.logs.*', 'pm.calendar', 'pm.plans.*'],
+        'repair' => ['requests.*', 'work-orders.*'], 'machines' => ['production.*', 'machine-needs', 'factory-work', 'assets.*', 'pm.schedules.*', 'pm.logs.*', 'pm.calendar', 'pm.plans.*'],
         'daily' => ['registers.*', 'daily-logs.*'], 'store' => ['tools.*', 'spares.*', 'stock.*', 'stock-advice'], 'buy' => ['purchases.*', 'amc.*', 'vendors.*'], 'meetings' => ['meetings.*'],
         'reports' => ['analytics', 'analysis', 'planning', 'reports.*'], 'settings' => ['admin.*', 'processes.*', 'permits.*', 'compliances.*', 'calibrations.*', 'pm.checklists.*'],
     ];

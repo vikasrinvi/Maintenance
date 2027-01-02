@@ -38,6 +38,7 @@ use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\RegisterController;
 use App\Http\Controllers\ToolController;
 use App\Http\Controllers\MeetingController;
+use App\Http\Controllers\FactoryWorkController;
 use App\Http\Controllers\MachineNeedsController;
 use App\Http\Controllers\MachineSheetController;
 use App\Http\Controllers\HomeController;
@@ -198,6 +199,7 @@ Route::middleware('auth')->group(function () {
     Route::middleware('permission:pm.process.manage')->group(function () {
         Route::get('processes', [ProcessController::class, 'index'])->name('processes.index');
         Route::post('processes', [ProcessController::class, 'store'])->name('processes.store');
+        Route::post('processes/erp-times', [ProcessController::class, 'takeErpTimes'])->name('processes.erp-times');
         Route::get('processes/{process}/edit', [ProcessController::class, 'edit'])->name('processes.edit');
         Route::put('processes/{process}', [ProcessController::class, 'update'])->name('processes.update');
     });
@@ -272,6 +274,10 @@ Route::middleware('auth')->group(function () {
         Route::post('stock/return', [StockController::class, 'return'])->name('stock.return');
     });
     Route::post('stock/adjust', [StockController::class, 'adjust'])->name('stock.adjust')->middleware('permission:pm.stock.adjust');
+
+    // ------------------------------------------------------------------ Work of the factory (from the ERP)
+    Route::get('factory-work', [FactoryWorkController::class, 'index'])->name('factory-work')->middleware('permission:pm.assets.view');
+    Route::post('factory-work/important', [FactoryWorkController::class, 'important'])->name('factory-work.important')->middleware('permission:pm.assets.edit');
 
     // ------------------------------------------------------------------ What to buy and keep
     Route::get('what-to-buy', [StockAdviceController::class, 'index'])->name('stock-advice')->middleware('permission:pm.stock.advice');

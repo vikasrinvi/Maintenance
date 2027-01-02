@@ -6,7 +6,8 @@
 <div class="col-6 col-md-2"><label class="form-label" for="{{ $p }}Batch">Batch no</label><input name="batch_no" id="{{ $p }}Batch" class="form-control" maxlength="30" value="{{ old('batch_no', $log->batch_no) }}"></div>
 <details class="col-12 more" @if($log->exists) open @endif><summary>More details (optional)</summary><div class="row g-3 mt-0">
 <div class="col-6 col-md-2"><label class="form-label" for="{{ $p }}Job">Job no</label><input name="job_no" id="{{ $p }}Job" class="form-control" maxlength="30" value="{{ old('job_no', $log->job_no) }}"></div>
-<div class="col-md-4"><label class="form-label" for="{{ $p }}Item">Item</label><input name="item_name" id="{{ $p }}Item" class="form-control" maxlength="150" value="{{ old('item_name', $log->item_name) }}"></div>
+<div class="col-md-4"><label class="form-label" for="{{ $p }}Item">Item</label><input name="item_name" id="{{ $p }}Item" list="productNames" autocomplete="off" class="form-control" maxlength="150" value="{{ old('item_name', $log->item_name) }}"></div>
 <div class="col-md-4"><label class="form-label" for="{{ $p }}Op">Operator</label><select name="operator_id" id="{{ $p }}Op" class="form-select"><option value="">-</option>@foreach($users as $u)<option value="{{ $u->id }}" @selected(old('operator_id', $log->operator_id) == $u->id)>{{ $u->name }}</option>@endforeach</select></div>
 @if(!empty($startedAt))<div class="col-md-4"><label class="form-label" for="aFrom">Started earlier? At</label><input type="datetime-local" name="started_at" id="aFrom" class="form-control" value="{{ old('started_at') }}"><div class="form-text">Leave empty to start now</div></div>@endif
 </div></details>
+@include('production._products')

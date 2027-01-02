@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Asset;
 use App\Models\Entity;
 use App\Services\Demo\ShowcaseService;
+use App\Services\Erp\ErpProductionSync;
 use App\Services\Erp\ErpSyncService;
 use Illuminate\Http\Request;
 
@@ -20,10 +21,13 @@ class ErpController extends Controller
         ]);
     }
 
-    public function sync(ErpSyncService $service)
+    public function sync(ErpSyncService $service, ErpProductionSync $production)
     {
+        set_time_limit(300);
         try {
             $result = $service->run();
+            $result['counts'] += $production->run();
+            $result['warnings'] = array_merge($production->warnings, $result['warnings']);
         } catch (\Illuminate\Database\QueryException $e) {
             report($e);
             return back()->withErrors(['erp' => 'The ERP database could not be read. Please check ERP_DB_DATABASE, ERP_DB_USERNAME and ERP_DB_PASSWORD in the .env file.']);

@@ -290,6 +290,9 @@ document.addEventListener('DOMContentLoaded', function () {
         box.addEventListener('change', show); show();
     });
 
+    document.querySelectorAll('[data-show-more]').forEach(function (b) {
+        b.addEventListener('click', function () { var f = b.closest('form'); f.querySelectorAll('[data-more]').forEach(function (r) { r.hidden = false; }); var s = f.querySelector('button[data-show-more]'); if (s) s.hidden = true; });
+    });
     document.querySelectorAll('[data-check-all]').forEach(function (all) {
         all.addEventListener('change', function () { all.closest('form').querySelectorAll('tbody input[type=checkbox]').forEach(function (c) { c.checked = all.checked; }); });
     });

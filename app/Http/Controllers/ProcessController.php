@@ -36,6 +36,15 @@ class ProcessController extends Controller
         return redirect()->route('processes.index');
     }
 
+    /** Takes the planned time of the ERP as standard time, only where there is none yet. */
+    public function takeErpTimes(Request $request)
+    {
+        $limit = $request->user()->departmentLimit();
+        $n = Process::whereNull('standard_hours')->whereNotNull('erp_hours')->when($limit !== null, fn ($q) => $q->where('department_id', $limit))->update(['standard_hours' => \DB::raw('erp_hours'), 'updated_at' => now()]);
+        flash_toast('success', "{$n} standard times taken from the ERP.");
+        return back();
+    }
+
     protected function page(Request $request, Process $process)
     {
         $limit = $request->user()->departmentLimit();

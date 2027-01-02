@@ -14,6 +14,7 @@ use App\Models\Vendor;
 use App\Services\ApprovalWorkflowService;
 use App\Services\AttachmentService;
 use App\Services\MaintenanceRequestService;
+use App\Services\FactoryWorkService;
 use App\Services\RequestTrackingService;
 use App\Services\WorkOrderService;
 use Illuminate\Support\Arr;
@@ -83,6 +84,7 @@ class MaintenanceRequestController extends Controller
         return view('requests.show', [
             'r'       => $maintenanceRequest,
             'stages'  => RequestTrackingService::stages($maintenanceRequest),
+            'work'    => $maintenanceRequest->isOpen() && $maintenanceRequest->asset?->exists ? app(FactoryWorkService::class)->machine($maintenanceRequest->asset) : null,
             'files'   => $maintenanceRequest->allAttachments(),
             'spares'  => Spare::where('is_active', true)->orderBy('name')->get(),
             'vendors' => Vendor::where('is_active', true)->orderBy('name')->get(),

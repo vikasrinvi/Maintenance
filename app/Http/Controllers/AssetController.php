@@ -14,6 +14,7 @@ use App\Models\Spare;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Services\AttachmentService;
+use App\Services\FactoryWorkService;
 use App\Services\MachineStoryService;
 use App\Services\ProductionLogService;
 use App\Support\Units;
@@ -67,13 +68,13 @@ class AssetController extends Controller
         return redirect()->route('assets.show', $asset);
     }
 
-    public function show(Asset $asset, MachineStoryService $stories)
+    public function show(Asset $asset, MachineStoryService $stories, FactoryWorkService $work)
     {
         $asset->load(['category', 'department', 'plant', 'parent', 'children', 'readings.recorder', 'capacityLogs.process',
             'requests.requester', 'workOrders.technician', 'pmPlans.technician', 'bomItems.spare', 'attachments.uploader', 'history.user', 'compliances', 'amcContracts.vendor', 'processes']);
 
         return view('assets.show', [
-            'asset'    => $asset, 'story' => $stories->for($asset), 'papers' => $stories->papers($asset, auth()->user()),
+            'asset'    => $asset, 'story' => $stories->for($asset), 'work' => $work->machine($asset), 'papers' => $stories->papers($asset, auth()->user()),
             'spares'   => Spare::where('is_active', true)->orderBy('name')->get(),
             'vendors'  => Vendor::where('is_active', true)->orderBy('name')->get(),
             'users'    => User::where('is_active', true)->orderBy('name')->get(),
